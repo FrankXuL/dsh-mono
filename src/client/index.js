@@ -424,36 +424,68 @@ const MONO_PLUGIN = {
       }, MonoRoot)
     ));
 
-    // T09: primary+alt+Arrow moves pane focus. Registration throws
-    // synchronously when the host refuses a default binding (web whitelist,
-    // reserved keys, collisions), so each direction is guarded on its own:
-    // one refusal must not cost the other three, and it must never cost the
-    // plugin. Runtime differences are a T10 concern.
+    // T10: every mono command in one table, registered one id at a time.
+    // Registration throws synchronously when the host refuses a default
+    // (web whitelist, reserved keys, collisions): one refusal must not cost
+    // the others, and it must never cost the plugin.
+    //
+    // Runtime split: focus is declared on both runtimes (primary+alt+Arrow is
+    // inside the Web allowlist). Split is desktop-only on purpose —
+    // primary+KeyD has a single modifier, which the Web adapter throws on.
+    // A default missing for a runtime is a skip in register(), not a throw.
     ctx.effect(() => {
+      const splitActive = (dir) => {
+        const state = workspaceGet();
+        if (state !== null) workspaceSplit(state.active, nextPaneId(), dir);
+      };
+      const commands = [
+        ...["left", "right", "up", "down"].map((dir) => ({
+          id: "mono.focus." + dir,
+          alias: "mono focus " + dir,
+          label: "焦点：" + dir,
+          code: "Arrow" + dir[0].toUpperCase() + dir.slice(1),
+          modifiers: ["primary", "alt"],
+          web: true,
+          run: () => workspaceMoveFocus(dir),
+        })),
+        {
+          id: "mono.split.right", alias: "mono split right", label: "分栏：向右",
+          code: "KeyD", modifiers: ["primary"], web: false,
+          run: () => splitActive("row"),
+        },
+        {
+          id: "mono.split.down", alias: "mono split down", label: "分栏：向下",
+          code: "KeyD", modifiers: ["primary", "shift"], web: false,
+          run: () => splitActive("column"),
+        },
+      ];
       const disposers = [];
-      for (const dir of ["left", "right", "up", "down"]) {
-        const code = "Arrow" + dir[0].toUpperCase() + dir.slice(1);
+      for (const command of commands) {
+        const binding = { code: command.code, modifiers: command.modifiers };
+        const defaults = {
+          "desktop:macos": binding,
+          "desktop:windows": binding,
+        };
+        if (command.web) {
+          defaults["web:macos"] = binding;
+          defaults["web:windows"] = binding;
+        }
         try {
           disposers.push(ctx.shortcuts.register({
-            id: "mono.focus." + dir,
-            label: () => "焦点：" + dir,
-            aliases: ["mono focus " + dir],
-            defaults: {
-              "desktop:macos": { code, modifiers: ["primary", "alt"] },
-              "desktop:windows": { code, modifiers: ["primary", "alt"] },
-              "web:macos": { code, modifiers: ["primary", "alt"] },
-              "web:windows": { code, modifiers: ["primary", "alt"] },
-            },
+            id: command.id,
+            label: () => command.label,
+            aliases: [command.alias],
+            defaults,
             regions: ["page", "editable"],
             modals: [],
-            resolve: () => ({ status: "handled", run: () => workspaceMoveFocus(dir) }),
+            resolve: () => ({ status: "handled", run: command.run }),
           }));
         } catch (error) {
-          log("focus shortcut " + dir + " unavailable", String(error));
+          log(command.id + " shortcut unavailable", String(error));
         }
       }
       return () => { for (const dispose of disposers) dispose(); };
-    }, "mono: focus shortcuts");
+    }, "mono: shortcuts");
 
     // Without a sidebar entry the panel is unreachable: nothing calls
     // selectPanel('mono'). The seat is a list of icons.

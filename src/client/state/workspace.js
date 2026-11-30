@@ -219,9 +219,10 @@ function workspaceSetSplitSizes(splitId, sizes) {
 }
 
 /** Split: the new pane opens empty — it must not copy the neighbour's tabs. */
-function workspaceSplit(paneId, newPaneId) {
+function workspaceSplit(paneId, newPaneId, dir = "row") {
+  if (dir !== "row" && dir !== "column") return;
   workspaceUpdate((previous) => ({
-    tree: splitPane(previous.tree, paneId, "row", newPaneId),
+    tree: splitPane(previous.tree, paneId, dir, newPaneId),
     panes: { ...previous.panes, [newPaneId]: emptyPane() },
     active: newPaneId,
   }));
@@ -466,6 +467,18 @@ function workspaceSelfCheck(assert) {
   workspaceClosePane("p2");
   assert.deepEqual(workspaceState.tree.children.map((child) => child.paneId), ["p1", "p3"]);
   assert.equal(workspaceState.active, "p1");
+
+  // T10: split takes the axis, so "down" nests a column instead of a row.
+  workspaceState = {
+    tree: leaf("p1"),
+    panes: { p1: { tabs: [tab("s1", false)], activeIndex: 0 } },
+    active: "p1",
+  };
+  workspaceSplit("p1", "p2", "column");
+  assert.equal(workspaceState.tree.dir, "column");
+  assert.deepEqual(workspaceState.tree.children.map((child) => child.paneId), ["p1", "p2"]);
+  assert.deepEqual(workspaceState.panes.p2, emptyPane());
+  assert.equal(workspaceState.active, "p2");
 
   // T09: focus follows geometry; an edge with no neighbour behind it is a no-op.
   workspaceState = {

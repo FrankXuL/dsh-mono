@@ -675,7 +675,7 @@ Mono → 点「插件」→ 点侧栏会话：应停在插件面板；再回 Mon
 
 ## 阶段 3：打磨（M）
 
-### [ ] T10 — 快捷键（按 runtime 分流）
+### [x] T10 — 快捷键（按 runtime 分流）
 
 **目标**：桌面端有原生键位，Web 端不炸。
 
@@ -705,6 +705,22 @@ Mono → 点「插件」→ 点侧栏会话：应停在插件面板；再回 Mon
 
 完成后：报告分流的具体写法、以及你如何验证 Web 端不炸。
 ```
+
+**完成（T10，2026-11-30）**
+
+实现：`src/client/index.js` 的注册块改成一张命令表（`mono.focus.*` 四项保留，新增两项）。`mono.split.right` = `KeyD` + `["primary"]`，`mono.split.down` = `KeyD` + `["primary","shift"]`，默认值只写 `desktop:macos`/`desktop:windows`；不给任何 `web:*` 默认值，注册器对缺失默认值直接 continue，因此 Web 上等于不注册（不是去猜白名单）。每个 id 单独 try/catch，失败只记 `<id> shortcut unavailable`，不连坐其它命令；`inject` 与 `ctx.effect` disposer 不变。`workspaceSplit(paneId, newPaneId, dir = "row")` 接受 `row|column`，column 即向下分栏，非法 dir 直接 return；自检加一条 column 用例。
+
+Web 实测（一次性 `DSH_HOME=/tmp/t10home`、`dsh web --no-open --port 61610`、headless Chrome CDP）：插件激活（`.mono-root` 存在），初始 2 栏 `pane-2/pane-3`、active=pane-3。`meta+d` 前后都是 2 栏、active 仍 pane-3；`meta+shift+d` 前后都是 2 栏；`meta+alt+Left` → active=pane-2，`meta+alt+Right` → active=pane-3。控制台没有 `Unsupported Web` / `shortcut unavailable`，`errs []`。
+
+Desktop 实测（本机 DeepSeek Harness 0.2.2-rc.5，一次性 `DSH_HOME=/tmp/t10home` + 一次性 `--user-data-dir=/tmp/t10desktop`）：把 `dsh-mono:workspace:v1` 重置为单栏后，用主进程 inspector（`--inspect=9229`）在窗口真正获得焦点后发 `webContents.sendInputEvent`：`Cmd+D` → 2 栏、`dirs ["row"]`、active=pane-2（新栏在右）；`Cmd+Shift+D` → 2 栏、`dirs ["column"]`、active=pane-2（新栏在下）；`Cmd+Opt+Left/Right` → active 在 pane-1/pane-2 间来回。无 `[mono]` 报错。
+
+已知限制：
+1. Web 端没有分栏替代键（不给 `web:*` 默认值是刻意的）；要 Web 分栏只能点工具栏。
+2. 键盘 resize 未做（T07 记账，按 YAGNI）。
+3. Linux 无默认键位（不声明，注册器跳过）。
+4. 本机 Desktop 的设置弹窗只有「账号与余额/通用设置/模型/内置插件/Agent 预设」，没有「快捷键」页，未通过 UI 复核偏好；本次用一次性 profile 的默认值实测。
+
+CDP 坑（本单元再次踩到）：① 宿主「开始使用」弹窗每次 reload 重开，`._mask_*` 覆盖整屏且 `pointer-events:auto` 吞合成事件——交互前先点 `[role=dialog] button[aria-label="关闭"]`，确认 `[role=dialog]` 与 `[class*=mask]` 数量为 0。② Desktop 的快捷键走 preload→主进程原生输入，renderer 里的 `Input.dispatchKeyEvent` 到不了；必须让窗口 `isFocused()` 为 true（`app.focus({steal:true})` + `w.show()/moveTop()/focus()`，必要时重试）后由主进程 `webContents.sendInputEvent` 发送。窗口未聚焦时按键全部静默丢弃。
 
 ---
 
