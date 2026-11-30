@@ -721,6 +721,19 @@ Desktop 实测（本机 DeepSeek Harness 0.2.2-rc.5，一次性 `DSH_HOME=/tmp/t
 4. 本机 Desktop 的设置弹窗只有「账号与余额/通用设置/模型/内置插件/Agent 预设」，没有「快捷键」页，未通过 UI 复核偏好；本次用一次性 profile 的默认值实测。
 
 CDP 坑（本单元再次踩到）：① 宿主「开始使用」弹窗每次 reload 重开，`._mask_*` 覆盖整屏且 `pointer-events:auto` 吞合成事件——交互前先点 `[role=dialog] button[aria-label="关闭"]`，确认 `[role=dialog]` 与 `[class*=mask]` 数量为 0。② Desktop 的快捷键走 preload→主进程原生输入，renderer 里的 `Input.dispatchKeyEvent` 到不了；必须让窗口 `isFocused()` 为 true（`app.focus({steal:true})` + `w.show()/moveTop()/focus()`，必要时重试）后由主进程 `webContents.sendInputEvent` 发送。窗口未聚焦时按键全部静默丢弃。
+**审查** 2026-11-30（独立会话，一次性 `DSH_HOME=/tmp/t10rev` + `dsh web --no-open --port 61611` + headless Chrome `--remote-debugging-port=9227`，视口 1680×1050，自建 raw CDP helper 发真实按键/指针）
+
+- 静态：`npm run build` → 12 chunks / 143772 bytes；`node --check client.js` ok；`workspace.js` 10 条、`tree.js` 20 checks、`persist/index.js` 全绿；工作树干净。
+- 代码核对：T09b 只动 `active: previous.active === paneId ? neighbor : previous.active`（`src/client/state/workspace.js:319`）+ 一条自检；T10 把注册收成一张表，两条分栏命令 `web: false` 不写 `web:*` 默认值（`registry.ts` 对缺失默认值 `continue`，不抛），每条独立 try/catch；`workspaceSplit(paneId, newPaneId, dir = "row")` 非法 dir 直接 return。
+- Web 实测全过：单栏下 `meta+d`、`meta+shift+d` 零变化；工具栏 Split right 正常（1384 → 689+689）；`meta+alt+Left` → active pane-1 且焦点落 pane-1 首个标签，`meta+alt+Right` → active pane-2；控制台无 `Unsupported Web` / `shortcut unavailable`，`errs []`、`exc []`。
+- T09b 实测：三栏 `[p1(active, 1 标签), p2, p3]` 点 p3 的关栏按钮 → 2 栏、**active 仍 pane-1**；但 `document.activeElement` 变 `BODY`（被点的按钮随栏卸载，浏览器把焦点收回 body）。
+- Desktop 键位未独立复验：需要主进程 `webContents.sendInputEvent` + 窗口真聚焦，实现方已用 `--inspect=9229` 取证（Cmd+D → `dirs ["row"]`、Cmd+Shift+D → `dirs ["column"]`）；本次只在代码级确认默认值仅声明 `desktop:macos`/`desktop:windows`，无 `web:*`。
+
+三条发现（均未改代码）：
+
+1. **中低｜焦点快捷键在 editable 区域也拦截**：`src/client/index.js:479` 整张表共用 `regions: ["page", "editable"]`。实测 composer 里按 `meta+alt+Right` → active 栏切到 pane-3；再按 `meta+alt+Left` 回 pane-1 时 PaneLeaf 的 rAF 聚焦把光标从 composer 抢到标签上（`activeElement` 由 `COMPOSER` 变 `session-ed04…`）。macOS 里 `Cmd+Opt+方向` 本来是文本内按段落跳光标。建议焦点四项只声明 `["page"]`（或 editable 放行），分栏命令可保留 editable。
+2. **低｜分栏键没有面板守卫**：`splitActive` 只读 `workspaceGet()`，不看 `layout.panelInfo.activePanelId`；Desktop 上在宿主原生视图按 `Cmd+D` 会静默改掉看不见的 Mono 布局（Web 上无键位，测不到）。一行修法：`activePanelId !== PANEL_ID` 时 return。
+3. **低｜关栏后焦点落 BODY**：不是 T09b 的回归（active 已不再跳），但焦点没有交还给 active 栏首个标签。要修就在关栏后（或 PaneLeaf 的 active effect）补一次聚焦。
 
 ---
 
