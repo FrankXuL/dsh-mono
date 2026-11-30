@@ -12,9 +12,16 @@
 
 const DRAG_THRESHOLD = 5;
 const CLICK_GUARD_MS = 400;
+/** Centre of a pane = migrate the tab into it, not split it. Both axes must
+ *  be inside this half-width; the hint and dropEdge read the same number. */
+const MERGE_DEAD_ZONE = 0.22;
 
-/** Which half of a pane a normalized point is in. A tie resolves left/right. */
+/**
+ * Which half of a pane a normalized point is in. A tie resolves left/right;
+ * the dead centre resolves null (merge), the same value a tab-strip hit has.
+ */
 function dropEdge(nx, ny) {
+  if (Math.abs(nx - 0.5) < MERGE_DEAD_ZONE && Math.abs(ny - 0.5) < MERGE_DEAD_ZONE) return null;
   if (Math.abs(nx - 0.5) >= Math.abs(ny - 0.5)) return nx < 0.5 ? "left" : "right";
   return ny < 0.5 ? "top" : "bottom";
 }
@@ -32,10 +39,11 @@ function dropTargetAt(x, y, fromPaneId) {
   if (typeof paneId !== "string" || paneId === "" || paneId === fromPaneId) return null;
   const rect = paneEl.getBoundingClientRect();
   if (!(rect.width > 0) || !(rect.height > 0)) return null;
-  const edge = hit.closest("[data-mono-tabs]") !== null
+  const ontoTabs = hit.closest("[data-mono-tabs]") !== null;
+  const edge = ontoTabs
     ? null
     : dropEdge((x - rect.left) / rect.width, (y - rect.top) / rect.height);
-  return { paneId, edge, rect };
+  return { paneId, edge, rect, ontoTabs };
 }
 
 // ---- the drop hint (two fixed overlays, never in the layout) ---------------
@@ -58,11 +66,18 @@ function hideHint() {
   hintLine.style.display = "none";
 }
 
-/** Half-pane wash + a 2px accent line on the edge the split will be made at. */
+/**
+ * Half-pane wash + a 2px accent line on the edge a split will be made at.
+ * edge === null washes the whole pane instead and hides the line: migrate and
+ * split have to be distinguishable before the pointer is released.
+ */
 function showHint(target) {
   ensureHint();
   const rect = target.rect;
+  const merge = target.edge === null;
   const vertical = target.edge === "left" || target.edge === "right";
+  if (merge) hintWash.classList.add("mono-drop-merge");
+  else hintWash.classList.remove("mono-drop-merge");
   let left = rect.left;
   let top = rect.top;
   let width = rect.width;
@@ -77,7 +92,7 @@ function showHint(target) {
   hintWash.style.width = width + "px";
   hintWash.style.height = height + "px";
 
-  if (target.edge === null) { hintLine.style.display = "none"; return; }
+  if (merge) { hintLine.style.display = "none"; return; }
   hintLine.style.display = "block";
   if (vertical) {
     hintLine.style.left = (rect.left + rect.width / 2 - 1) + "px";
@@ -158,7 +173,7 @@ function endDrag(cancelled) {
   if (target === null) return;
   // A move is an explicit choice about that tab, so it stops being a preview.
   workspacePromoteSession(drag.sessionId);
-  workspaceMoveTab(drag.paneId, drag.sessionId, target.paneId, target.edge, nextPaneId());
+  workspaceMoveTab(drag.paneId, drag.sessionId, target.paneId, target.edge, nextPaneId(), target.ontoTabs);
 }
 
 // ---- click guard -----------------------------------------------------------

@@ -6,8 +6,10 @@
  * previewed in the split's own state and committed once, on release.
  */
 function PaneTree(props) {
+  // The pane close control exists only while closing leaves a layout behind.
+  const canClosePane = Object.keys(props.panes ?? {}).length > 1;
   return h("div", { className: "mono-tree" },
-    h(PaneNode, { ...props, node: props.tree }));
+    h(PaneNode, { ...props, canClosePane, node: props.tree }));
 }
 
 /** A pane whose last tab was closed: the pane stays, the session does not. */
@@ -167,7 +169,24 @@ function PaneLeaf(props) {
     const timer = window.setTimeout(() => setEntering(false), ENTER_MS);
     return () => window.clearTimeout(timer);
   }, [entering]);
+  // T09: the keyboard path needs a real landing spot. After the active pane
+  // changes (close neighbour, shortcut, click) its first tab takes focus.
+  const paneEl = react.useRef(null);
+  const wasActive = react.useRef(active);
+  react.useEffect(() => {
+    if (!active || wasActive.current) { wasActive.current = active; return; }
+    wasActive.current = true;
+    // Deferred: closing a pane removes the button the pointer was on, and the
+    // browser moves focus to <body> after this commit — focusing in the effect
+    // would lose that race. rAF runs after the event, so the tab keeps it.
+    const frame = requestAnimationFrame(() => {
+      const target = paneEl.current?.querySelector?.("[data-mono-tab]");
+      try { target?.focus?.(); } catch (error) { log("pane focus failed", String(error)); }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active]);
   return h("div", {
+    ref: paneEl,
     className: entering ? "mono-pane mono-pane-enter" + (active ? " mono-pane-active" : "")
       : active ? "mono-pane mono-pane-active" : "mono-pane",
     "data-mono-pane": paneId,
@@ -181,11 +200,13 @@ function PaneLeaf(props) {
       pane,
       byId: props.byId,
       ids: props.ids,
+      canClosePane: props.canClosePane,
       onPickSession: props.onPickSession,
       onActivateTab: props.onActivateTab,
       onCloseTab: props.onCloseTab,
       onPromoteTab: props.onPromoteTab,
       onOpenSession: props.onOpenSession,
+      onClosePane: props.onClosePane,
     }),
     entering ? null : tab === undefined
       ? h(PaneEmpty, { paneId, onOpenSession: props.onOpenSession })

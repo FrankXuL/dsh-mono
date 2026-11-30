@@ -593,7 +593,7 @@ Mono → 点「插件」→ 点侧栏会话：应停在插件面板；再回 Mon
 
 ---
 
-### [ ] T09 — 跨栏拖标签 + 关栏塌缩 + 焦点导航
+### [x] T09 — 跨栏拖标签 + 关栏塌缩 + 焦点导航
 
 **目标**：把剩下的手势补齐。
 
@@ -626,6 +626,26 @@ Mono → 点「插件」→ 点侧栏会话：应停在插件面板；再回 Mon
 
 完成后：报告标签迁移的判定、塌缩的触发点、以及焦点计算的实现。
 ```
+
+**完成** 2026-11-30
+
+产物：`src/client/panes/Drag.js:17` `MERGE_DEAD_ZONE = 0.22`，`:24` 中心死区返回 `null`（合并），`:42-46` 补 `ontoTabs` 区分「落在标签条」与「落在栏中心」，`:176` 传给 moveTab；`src/client/panes/TabStrip.js:86-95` 每栏关闭按钮（`data-mono-pane-close`、`aria-label="关闭此栏"`，复用 `.mono-tab-close`）；`src/client/panes/PaneTree.js:10-12` 只在一栏以上渲染关闭按钮，`:176-186` 活跃栏变化后 rAF 把焦点放到首个 `[data-mono-tab]`；`src/client/state/workspace.js:198` `workspaceMoveFocus`、`:294-318` `workspaceClosePane`、`:247-285` `workspaceMoveTab` 增加 `ontoTabs`（中心迁移保留空源栏，标签条合并才塌缩）；`src/client/index.js:402` inject 补 `shortcuts`，`:427-456` 四方向 `ctx.shortcuts.register`（逐个 try/catch）；`src/client/style.css:257` `.mono-drop-wash.mono-drop-merge` 整栏描边淡色。`client.js` 140974 bytes / 12 chunks。
+
+实测（一次性 profile `/tmp/t09home`，`dsh web --no-open --port 61609`，headless Chrome 1680×1050 + CDP 真实指针/按键，`Emulation.setEmulatedMedia` no-preference）：
+- **迁移死区**：`|nx-0.5| < 0.22 && |ny-0.5| < 0.22` 判定合并；拖到 pane-2 正中时 wash = `mono-drop-wash mono-drop-merge`、display block、矩形 x751 w461（整栏，不是半屏），`.mono-drop-line` display none；松手后 pane-1 空态、pane-2 = [B,A]、仍 3 栏。
+- **边缘分栏回归**：同一标签拖 pane-3 右缘 → `.mono-drop-line` block、`mono-dragging` true；4 栏，新 pane-5 只装 A，pane-2 保留 B（未退化成迁移）。
+- **关栏塌缩**：关 pane-5 → 3 栏，A 并入左邻 pane-3，active=pane-3，焦点落 A 标签；再关 pane-2 → 2 栏，B 并入左邻 pane-1，active=pane-1，焦点落 B 标签；`Page.reload` 后仍 p1/p3 两栏、active=p1（T06 回归）。
+- **单栏无关闭按钮**：关到只剩 pane-1（标签 [B,A]）后 `[data-mono-pane-close]` 数量 0。
+- **焦点导航**：两栏各一标签，焦点在 pane-2 标签；`Cmd+Opt+Left`（CDP meta+alt，modifiers 5）→ active=pane-1、`document.activeElement` 是 pane-1 首个标签（tabIndex 0）；`Cmd+Opt+Right` → active=pane-2、焦点回其标签。
+- 全程 `errs []`、`exc []`。自检：`node src/client/state/workspace.js` 新增中心迁移/整栏同轴迁移/单标签外拖/关栏并入左/空栏塌缩/焦点左右与边缘 null；`tree.js` 20 checks、`persist` 通过。
+
+实现中修掉两个自己引入的问题：① 直接运行加载器用 `import.meta.url` 找 tree.js，打进经典脚本后整包 SyntaxError、插件不激活——改为 `path.dirname(process.argv[1])`；② 插件 `inject` 漏了 `shortcuts`，`ctx.shortcuts` 取属性即抛（被 try/catch 吃掉、四方向全不绑）——补 inject 后四方向注册成功。
+
+已知限制：
+1. **关栏滑出幽灵没做**（可选）：关闭仍立即卸载，无离场动画；T08 的进入动画不受影响。
+2. **Linux 未声明键位**：只写 `desktop:macos/windows` 与 `web:macos/windows`；Linux 上方向键属宿主 reserved，注册会抛，留 T10 按 runtime 分流。
+3. **空栏没有焦点落点**：移到空栏时 active 正确变化，但栏内无 `[data-mono-tab]`，DOM 焦点留在原处（空栏只有「打开会话」按钮）。
+4. **单标签源拖边缘仍是整栏迁移**：沿用 T05 语义（`workspaceMoveTab` 单标签走 movePane）；实测第 4 栏用「源栏保留 B、A 外拖」触发。
 
 ---
 

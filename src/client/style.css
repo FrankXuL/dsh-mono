@@ -253,6 +253,13 @@ body.mono-dragging .mono-tab {
   border-radius: 4px;
 }
 
+/* centre drop: no split line, the whole pane is the destination */
+.mono-drop-wash.mono-drop-merge {
+  border: 2px solid var(--dsh-accent, #6a8dff);
+  border-radius: 6px;
+  background: var(--dsh-accent-wash, rgba(106, 141, 255, 0.1));
+}
+
 .mono-drop-line {
   position: fixed;
   z-index: 71;

@@ -383,6 +383,7 @@ function MonoRoot(props) {
       byId: listState?.byId,
       activePaneId: layout.active,
       onActivate: workspaceSetActivePane,
+      onClosePane: workspaceClosePane,
       onActivateTab: workspaceActivateTab,
       onCloseTab: workspaceCloseTab,
       onPromoteTab: workspacePromoteTab,
@@ -398,7 +399,7 @@ const MONO_PLUGIN = {
   // layout is read for the occupancy and written only on the user's behalf:
   // selectPanel("mono") is the bounce, selectPanel(null) is the exit they asked
   // for by pressing the button.
-  inject: ["slots", "layout"],
+  inject: ["slots", "layout", "shortcuts"],
   apply(ctx) {
     CTX = ctx;
     ensureStyle();
@@ -422,6 +423,37 @@ const MONO_PLUGIN = {
         children: { [PANE_SLOT]: { kind: "list", scope: "session-maybe" } },
       }, MonoRoot)
     ));
+
+    // T09: primary+alt+Arrow moves pane focus. Registration throws
+    // synchronously when the host refuses a default binding (web whitelist,
+    // reserved keys, collisions), so each direction is guarded on its own:
+    // one refusal must not cost the other three, and it must never cost the
+    // plugin. Runtime differences are a T10 concern.
+    ctx.effect(() => {
+      const disposers = [];
+      for (const dir of ["left", "right", "up", "down"]) {
+        const code = "Arrow" + dir[0].toUpperCase() + dir.slice(1);
+        try {
+          disposers.push(ctx.shortcuts.register({
+            id: "mono.focus." + dir,
+            label: () => "焦点：" + dir,
+            aliases: ["mono focus " + dir],
+            defaults: {
+              "desktop:macos": { code, modifiers: ["primary", "alt"] },
+              "desktop:windows": { code, modifiers: ["primary", "alt"] },
+              "web:macos": { code, modifiers: ["primary", "alt"] },
+              "web:windows": { code, modifiers: ["primary", "alt"] },
+            },
+            regions: ["page", "editable"],
+            modals: [],
+            resolve: () => ({ status: "handled", run: () => workspaceMoveFocus(dir) }),
+          }));
+        } catch (error) {
+          log("focus shortcut " + dir + " unavailable", String(error));
+        }
+      }
+      return () => { for (const dispose of disposers) dispose(); };
+    }, "mono: focus shortcuts");
 
     // Without a sidebar entry the panel is unreachable: nothing calls
     // selectPanel('mono'). The seat is a list of icons.

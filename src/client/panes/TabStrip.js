@@ -36,7 +36,9 @@ function TabStrip(props) {
         + (active ? " mono-tab-active" : "")
         + (tab.preview ? " mono-tab-preview" : ""),
       role: "tab",
-      tabIndex: active ? 0 : -1,
+      // Roving focus for the pane, not for the active tab: focus navigation
+      // (T09) lands on the first tab, so that tab must be the tabbable one.
+      tabIndex: index === 0 ? 0 : -1,
       "aria-selected": active,
       "aria-label": title,
       title,
@@ -79,6 +81,23 @@ function TabStrip(props) {
     onMouseDown: (event) => event.stopPropagation(),
     onClick: () => setPickerOpen((open) => !open),
   }, "+"));
+  // Closing the layout's only pane would leave nothing to paint, so the
+  // control simply does not exist then (workspaceClosePane refuses too).
+  if (props.canClosePane === true) {
+    items.push(h("button", {
+      key: "close-pane",
+      type: "button",
+      className: "mono-tab-close mono-pane-close",
+      title: "关闭此栏",
+      "aria-label": "关闭此栏",
+      "data-mono-pane-close": paneId,
+      onMouseDown: (event) => event.stopPropagation(),
+      onClick: (event) => {
+        event.stopPropagation();
+        if (typeof props.onClosePane === "function") props.onClosePane(paneId);
+      },
+    }, "\u00d7"));
+  }
 
   // The wrapper only exists to anchor the popover: .mono-tabs scrolls, and a
   // scrolling box clips an absolutely positioned child.
