@@ -313,7 +313,10 @@ function workspaceClosePane(paneId) {
     const tree = removePane(previous.tree, paneId);
     if (tree === null) return previous;
     delete panes[paneId];
-    return { ...previous, tree, panes, active: neighbor };
+    // Closing a pane the user was not using must not move the active pane:
+    // PaneTree focuses the first tab when a pane becomes active, so touching
+    // active here would also steal DOM focus from the pane they are in.
+    return { ...previous, tree, panes, active: previous.active === paneId ? neighbor : previous.active };
   });
 }
 
@@ -446,6 +449,22 @@ function workspaceSelfCheck(assert) {
   workspaceClosePane("p2");
   assert.deepEqual(workspaceState.tree, leaf("p1"));
   assert.deepEqual(workspaceState.panes, { p1: { tabs: [tab("s1", false)], activeIndex: 0 } });
+  assert.equal(workspaceState.active, "p1");
+
+  // T09b: closing a pane that is not active keeps active (and so focus) put.
+  // p2's left neighbour is p3, so the old unconditional "active: neighbour"
+  // would have jumped active to p3 — the reported bug.
+  workspaceState = {
+    tree: makeSplit("row", [leaf("p1"), leaf("p3"), leaf("p2")], [0.5, 0.25, 0.25]),
+    panes: {
+      p1: { tabs: [tab("s1", false)], activeIndex: 0 },
+      p3: emptyPane(),
+      p2: emptyPane(),
+    },
+    active: "p1",
+  };
+  workspaceClosePane("p2");
+  assert.deepEqual(workspaceState.tree.children.map((child) => child.paneId), ["p1", "p3"]);
   assert.equal(workspaceState.active, "p1");
 
   // T09: focus follows geometry; an edge with no neighbour behind it is a no-op.

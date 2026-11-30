@@ -664,6 +664,7 @@ Mono → 点「插件」→ 点侧栏会话：应停在插件面板；再回 Mon
 发现 1 条缺陷（未修，记在这里）：
 
 1. **中低｜关掉非 active 栏会抢走 active 与焦点**：三栏 `[p1(5 标签, active), p3(空), p2(空)]`，点 p2 的关闭 → active 变成 p3、`document.activeElement` 变 `BODY`。`workspaceClosePane` 无条件 `active: neighbor`，被关的栏不是正在用的那栏时不该动 active（也不该抢 DOM 焦点）。修法：只有 `previous.active === paneId` 时才把 active 设成邻居，否则保持原 active。
+   **已修（T09b）**：`workspaceClosePane` 末尾改为 `active: previous.active === paneId ? neighbor : previous.active`；自检加三栏 `[p1(active), p3, p2]` 关 p2 → active 仍 p1、树剩 p1/p3。CDP 实测（一次性 profile、headless Chrome）：三栏 `p1/p2/p3`、active=p3 且焦点在其标签，关非 active 的 p1 → 2 栏、active 仍 pane-3、`document.activeElement` 仍是该标签，errs []。
 
 记账（不改代码）：
 
