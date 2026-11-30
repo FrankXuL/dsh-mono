@@ -647,6 +647,29 @@ Mono → 点「插件」→ 点侧栏会话：应停在插件面板；再回 Mon
 3. **空栏没有焦点落点**：移到空栏时 active 正确变化，但栏内无 `[data-mono-tab]`，DOM 焦点留在原处（空栏只有「打开会话」按钮）。
 4. **单标签源拖边缘仍是整栏迁移**：沿用 T05 语义（`workspaceMoveTab` 单标签走 movePane）；实测第 4 栏用「源栏保留 B、A 外拖」触发。
 
+**审查** 2026-11-30（独立会话，一次性 profile `/tmp/t09rev` + `dsh web --no-open --port 61604` + headless Chrome `--remote-debugging-port=9226`，视口 1680×1050，`Input.dispatchMouseEvent` 真指针）
+
+- 静态：`npm run build` → 12 chunks / 140974 bytes；`node --check client.js` ok；`node src/client/layout/tree.js` 20 checks；`node src/client/state/workspace.js`、`node src/client/persist/index.js` 全绿；`git status` 干净。
+- 实测 8 条全过：
+  1. **中心拖=迁移**：pane-2 唯一标签（preview）拖到 pane-3 正中 → hint 为 `mono-drop-wash mono-drop-merge`、无竖线；松手后 pane-2 **仍在**且空态、pane-3 变 `[7d73d8, e1b9bd>]`（preview 转正）、active=pane-3、DOM 焦点落该栏首个标签。
+  2. **边缘拖=新建栏**：pane-1 两标签里的 `27282c` 拖到 pane-3 右缘 95% → hint 只有 `mono-drop-wash` + 竖线 `block`；松手得 3 栏，新栏只装 `27282c`，源栏剩 `852cd6>`，active=新栏。
+  3. **标签条合并且源清空→塌缩**：pane-2 单标签拖到 pane-1 标签条 → 2 栏变 1 栏，标签按序并入，`closers:0`，preview 转正。
+  4. **关非空栏**：关 pane-2（内含 `27282c`）→ 标签并入左邻 pane-3、栏数 −1、active 与 DOM 焦点都落 pane-3 首个标签。
+  5. **关空栏**：关 pane-2（空）→ 栏数 −1、不凭空造标签、active 落左邻。
+  6. **持久化回归**：`Page.reload` 后栏数、每栏标签、active 栏全部保持（T06 无回归）。
+  7. **Cmd+Opt+←/→**：active 栏在 pane-1 / pane-3 之间切换，DOM 焦点每次落目标栏首个 `[data-mono-tab]`；`Runtime.consoleAPICalled` 里没有 `focus shortcut … unavailable`，即 Web 上四方向注册成功（`primary+alt+Arrow` 在 `isWebBindingAllowed` 白名单内）。
+  8. **单标签源拖边缘=整栏迁移**（文档已知限制④）：pane-1 唯一标签拖到 pane-3 右缘 → 栏数不变、两栏换位、标签跟着走。
+- 单栏时 `[data-mono-pane-close]` 数量为 0（`canClosePane` 只在 >1 栏渲染）。全程 `errs []`、`exc []`。
+
+发现 1 条缺陷（未修，记在这里）：
+
+1. **中低｜关掉非 active 栏会抢走 active 与焦点**：三栏 `[p1(5 标签, active), p3(空), p2(空)]`，点 p2 的关闭 → active 变成 p3、`document.activeElement` 变 `BODY`。`workspaceClosePane` 无条件 `active: neighbor`，被关的栏不是正在用的那栏时不该动 active（也不该抢 DOM 焦点）。修法：只有 `previous.active === paneId` 时才把 active 设成邻居，否则保持原 active。
+
+记账（不改代码）：
+
+- `.mono-tab-close` 被关栏按钮复用，于是「关闭此栏」继承了「关标签」的悬停/尺寸样式；将来拆成 `.mono-pane-close` 单独一条规则更清楚。
+- 无头 Chrome 复验注意：宿主「开始使用」弹窗会在每次 reload / 新开页后**重新出现**，其 `._mask_*` 以 `position:absolute` 覆盖整屏且 `pointer-events:auto`，会把所有合成指针事件吞掉（本轮前三次「拖拽不起」假阴性全是它）。CDP 里每次交互前先 `[role=dialog] button[aria-label="关闭"]` 关掉并确认 `[role=dialog]` 与 `[class*=mask]` 都为 0。
+
 ---
 
 ## 阶段 3：打磨（M）
