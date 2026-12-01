@@ -2815,6 +2815,30 @@ window.__ModuleLoader__.load({
         );
       };
 
+      // T10b: the close-pane button unmounts with its pane, so the browser parks
+      // focus on <body>. Refocus the pane that survives, on the frame after the
+      // commit (closing is synchronous, the DOM is not). The frame is cancelled on
+      // unmount, so a host panel switch cannot focus a detached tab.
+      const rootEl = react.useRef(null);
+      const focusFrame = react.useRef(0);
+      react.useEffect(() => () => {
+        if (focusFrame.current !== 0) cancelAnimationFrame(focusFrame.current);
+      }, []);
+      const closePaneAndRefocus = (paneId) => {
+        workspaceClosePane(paneId);
+        if (focusFrame.current !== 0) cancelAnimationFrame(focusFrame.current);
+        focusFrame.current = requestAnimationFrame(() => {
+          focusFrame.current = 0;
+          const state = workspaceGet();
+          const pane = state === null
+            ? null
+            : rootEl.current?.querySelector?.('[data-mono-pane="' + state.active + '"]');
+          const target = pane?.querySelector?.("[data-mono-tab]")
+            ?? pane?.querySelector?.("[data-mono-tab-add]");
+          try { target?.focus?.(); } catch (error) { log("close pane focus failed", String(error)); }
+        });
+      };
+
       // The way back to the host's own view, and the only thing that clears the
       // intent: leaving through the host (clicking a sidebar session) is answered
       // by the bounce, so without this button Mono would be a one-way door.
@@ -2825,7 +2849,7 @@ window.__ModuleLoader__.load({
         try { host.selectPanel(null); } catch (error) { log("exit to host failed", String(error)); }
       };
 
-      return h("div", { className: "mono-root" },
+      return h("div", { className: "mono-root", ref: rootEl },
         h("div", { className: "mono-toolbar" },
           h("button", {
             type: "button",
@@ -2857,7 +2881,7 @@ window.__ModuleLoader__.load({
           byId: listState?.byId,
           activePaneId: layout.active,
           onActivate: workspaceSetActivePane,
-          onClosePane: workspaceClosePane,
+          onClosePane: closePaneAndRefocus,
           onActivateTab: workspaceActivateTab,
           onCloseTab: workspaceCloseTab,
           onPromoteTab: workspacePromoteTab,
@@ -2909,6 +2933,9 @@ window.__ModuleLoader__.load({
         // A default missing for a runtime is a skip in register(), not a throw.
         ctx.effect(() => {
           const splitActive = (dir) => {
+            // Desktop only, but the host also runs this page with a native view on
+            // top: a split there would silently rearrange an invisible layout.
+            if (service("layout")?.panelInfo?.getSnapshot?.()?.activePanelId !== PANEL_ID) return;
             const state = workspaceGet();
             if (state !== null) workspaceSplit(state.active, nextPaneId(), dir);
           };
@@ -2920,16 +2947,22 @@ window.__ModuleLoader__.load({
               code: "Arrow" + dir[0].toUpperCase() + dir.slice(1),
               modifiers: ["primary", "alt"],
               web: true,
+              // Focus moves the pane, not the caret: inside the composer these keys
+              // belong to text editing.
+              regions: ["page"],
               run: () => workspaceMoveFocus(dir),
             })),
             {
               id: "mono.split.right", alias: "mono split right", label: "分栏：向右",
               code: "KeyD", modifiers: ["primary"], web: false,
+              // Splitting while typing is a reasonable ask; Cmd+D is not a text key.
+              regions: ["page", "editable"],
               run: () => splitActive("row"),
             },
             {
               id: "mono.split.down", alias: "mono split down", label: "分栏：向下",
               code: "KeyD", modifiers: ["primary", "shift"], web: false,
+              regions: ["page", "editable"],
               run: () => splitActive("column"),
             },
           ];
@@ -2950,7 +2983,7 @@ window.__ModuleLoader__.load({
                 label: () => command.label,
                 aliases: [command.alias],
                 defaults,
-                regions: ["page", "editable"],
+                regions: command.regions,
                 modals: [],
                 resolve: () => ({ status: "handled", run: command.run }),
               }));
