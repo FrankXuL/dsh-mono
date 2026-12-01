@@ -328,6 +328,89 @@ body.mono-dragging .mono-tab {
   background: rgba(127, 127, 127, 0.12);
 }
 
+/* Pane-level crash: the strip stays usable, the body explains itself. */
+.mono-pane-error {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 24px;
+  text-align: center;
+}
+
+.mono-pane-error-title {
+  font: 600 13px ui-monospace, monospace;
+}
+
+.mono-pane-error-text {
+  max-width: 44ch;
+  font: 12px ui-monospace, monospace;
+  opacity: 0.6;
+  overflow-wrap: anywhere;
+}
+
+.mono-pane-error-retry {
+  padding: 4px 12px;
+  font: 12px/1.4 ui-monospace, monospace;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--dsh-border, #ddd);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.mono-pane-error-retry:hover {
+  background: rgba(127, 127, 127, 0.12);
+}
+
+/* Whole-workspace fallback: still full-height, still offers the two ways out. */
+.mono-workspace-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.mono-workspace-error-title {
+  font: 600 14px ui-monospace, monospace;
+}
+
+.mono-workspace-error-text {
+  max-width: 52ch;
+  font: 12px ui-monospace, monospace;
+  opacity: 0.6;
+  overflow-wrap: anywhere;
+}
+
+.mono-workspace-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.mono-workspace-error-actions button {
+  padding: 4px 12px;
+  font: 12px/1.4 ui-monospace, monospace;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--dsh-border, #ddd);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.mono-workspace-error-actions button:hover {
+  background: rgba(127, 127, 127, 0.12);
+}
+
 /* ---- in-pane session picker ----------------------------------------------- */
 /* This wrapper exists only to anchor the popover: .mono-tabs scrolls, and a
    scrolling box clips absolutely positioned children. */

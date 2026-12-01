@@ -24,6 +24,15 @@ window.__ModuleLoader__.load({
     /** Must be a custom source: "mainView" fights the host over its new-session row. */
     const RETAIN_SOURCE = "mono";
     const STYLE_ID = "dsh-mono-style";
+    /** Locale namespace; dictionaries come from locale/*.json through the build. */
+    const MONO_NS = "mono";
+
+    /**
+     * Bound once in apply(). Before that (or without the locale service) it shows
+     * the key itself, which is what the host's own lookup falls back to as well.
+     */
+    let translate = (key) => key;
+    function t(key) { return translate(key); }
 
     /** Console only, and nothing on the happy path, so a clean run stays silent. */
     function log(...args) {
@@ -1312,19 +1321,6 @@ window.__ModuleLoader__.load({
     }
 
     // ---- one pane: the native conversation in its own SessionProvider -----------
-    class PaneBoundary extends react.Component {
-      constructor(props) { super(props); this.state = { error: null }; }
-      static getDerivedStateFromError(error) { return { error }; }
-      componentDidCatch(error) { log("pane crashed", String(error?.message ?? error)); }
-      render() {
-        if (this.state.error !== null) {
-          return h("div", { className: "mono-empty" },
-            "pane error: " + String(this.state.error?.message ?? this.state.error));
-        }
-        return this.props.children;
-      }
-    }
-
     // ---- native session header: optional, probed once per page -------------------
     // ponytail: slot names are declared once per app and only the declaring entry
     // may render them, so a third-party pane cannot own "conversation.session.header".
@@ -1366,26 +1362,25 @@ window.__ModuleLoader__.load({
       // A preview tab is promoted page-side from the session list's updatedAt
       // (index.js watchPreviewUse): the prompt that promotes it usually goes to the
       // host's own Conversation panel, which unmounts this one.
-      if (typeof renderFactorySlot !== "function") return h("div", { className: "mono-empty" }, "no renderFactorySlot");
-      if (sessions === undefined) return h("div", { className: "mono-empty" }, "no sessions service");
+      if (typeof renderFactorySlot !== "function") return h("div", { className: "mono-empty" }, t("pane.noFactory"));
+      if (sessions === undefined) return h("div", { className: "mono-empty" }, t("pane.noSessions"));
       // A pane with no tab renders PaneEmpty in PaneTree, not this component, so a
       // session id always arrives here; a stale one still degrades to "no binding".
       if (reference === undefined) {
-        return h("div", { className: "mono-empty" }, status === "pending" ? "opening session..." : "no binding");
+        return h("div", { className: "mono-empty" }, status === "pending" ? t("pane.opening") : t("pane.noBinding"));
       }
-      if (typeof SessionProvider !== "function") return h("div", { className: "mono-empty" }, "no SessionProvider");
+      if (typeof SessionProvider !== "function") return h("div", { className: "mono-empty" }, t("pane.noProvider"));
       // Header and body must share one provider: the header is a session-scoped
       // registration, so outside this scope it renders nothing.
-      return h(PaneBoundary, null,
-        h(SessionProvider, { session: reference },
-          h("div", { className: "mono-pane-body" },
-            // Probe-then-render: native header when the host allows it, nothing today.
-            h(PaneHeader, { renderSlot: renderSlot }),
-            // No third { slots } argument: widthControls is only injected by the
-            // host's own main-panel call, and it measures the whole main column —
-            // wrong inside a pane (plan.md decision 9).
-            h("div", { className: "mono-pane-content" },
-              renderFactorySlot(CONTENT_FACTORY, { variant: "embedded", phase: "active" })))));
+      return h(SessionProvider, { session: reference },
+        h("div", { className: "mono-pane-body" },
+          // Probe-then-render: native header when the host allows it, nothing today.
+          h(PaneHeader, { renderSlot: renderSlot }),
+          // No third { slots } argument: widthControls is only injected by the
+          // host's own main-panel call, and it measures the whole main column —
+          // wrong inside a pane (plan.md decision 9).
+          h("div", { className: "mono-pane-content" },
+            renderFactorySlot(CONTENT_FACTORY, { variant: "embedded", phase: "active" }))));
     }
 
     // ---- in-pane session picker: "+" in a tab strip -----------------------------
@@ -1504,7 +1499,7 @@ window.__ModuleLoader__.load({
       }, [paneId]);
 
       const items = ids.length === 0
-        ? [h("div", { key: "none", className: "mono-picker-empty" }, "还没有会话")]
+        ? [h("div", { key: "none", className: "mono-picker-empty" }, t("picker.empty"))]
         : ids.map((sessionId) => {
           const title = tabTitle(byId, sessionId);
           const inPane = held.has(sessionId);
@@ -1527,7 +1522,7 @@ window.__ModuleLoader__.load({
       return h("div", {
         className: "mono-picker",
         role: "dialog",
-        "aria-label": "Open a session",
+        "aria-label": t("picker.dialog"),
         "data-mono-picker": paneId,
       },
         h("button", {
@@ -1535,8 +1530,8 @@ window.__ModuleLoader__.load({
           className: "mono-picker-new",
           "data-mono-picker-new": "true",
           onClick: () => props.onNew(),
-        }, "新建会话"),
-        h("div", { className: "mono-picker-head" }, "最近会话"),
+        }, t("picker.new")),
+        h("div", { className: "mono-picker-head" }, t("picker.recent")),
         items);
     }
 
@@ -1807,8 +1802,8 @@ window.__ModuleLoader__.load({
           h("button", {
             type: "button",
             className: "mono-tab-close",
-            title: "Close tab",
-            "aria-label": "Close " + title,
+            title: t("tab.close"),
+            "aria-label": t("tab.close") + " " + title,
             onMouseDown: (event) => event.stopPropagation(),
             onClick: (event) => { event.stopPropagation(); props.onCloseTab(paneId, index); },
           }, "\u00d7"));
@@ -1817,8 +1812,8 @@ window.__ModuleLoader__.load({
         key: "new-tab",
         type: "button",
         className: "mono-tab-add",
-        title: "Open session",
-        "aria-label": "Open session",
+        title: t("tab.add"),
+        "aria-label": t("tab.add"),
         "aria-expanded": pickerOpen ? "true" : "false",
         "data-mono-tab-add": paneId,
         onMouseDown: (event) => event.stopPropagation(),
@@ -1831,8 +1826,8 @@ window.__ModuleLoader__.load({
           key: "close-pane",
           type: "button",
           className: "mono-tab-close mono-pane-close",
-          title: "关闭此栏",
-          "aria-label": "关闭此栏",
+          title: t("tab.closePane"),
+          "aria-label": t("tab.closePane"),
           "data-mono-pane-close": paneId,
           onMouseDown: (event) => event.stopPropagation(),
           onClick: (event) => {
@@ -1879,14 +1874,45 @@ window.__ModuleLoader__.load({
     /** A pane whose last tab was closed: the pane stays, the session does not. */
     function PaneEmpty(props) {
       return h("div", { className: "mono-pane-empty", "data-mono-empty": props.paneId },
-        h("div", { className: "mono-pane-empty-title" }, "从这里开始"),
+        h("div", { className: "mono-pane-empty-title" }, t("pane.empty.hint")),
         h("button", {
           type: "button",
           className: "mono-pane-empty-btn",
-          title: "Open session",
-          "aria-label": "Open session",
+          title: t("pane.empty.open"),
+          "aria-label": t("pane.empty.open"),
           onClick: () => props.onOpenSession(props.paneId),
-        }, "打开会话"));
+        }, t("pane.empty.open")));
+    }
+
+    /**
+     * Pane-level boundary: a broken conversation takes its own body down, not the
+     * tab strip or the other panes. Keyed by session in PaneLeaf, so a retry or a
+     * tab switch mounts a fresh boundary; the retry button resets this one.
+     */
+    class PaneBoundary extends react.Component {
+      constructor(props) {
+        super(props);
+        this.state = { error: null };
+        this.retry = this.retry.bind(this);
+      }
+      static getDerivedStateFromError(error) { return { error }; }
+      componentDidCatch(error) { log("pane crashed", String(error?.message ?? error)); }
+      retry() { this.setState({ error: null }); }
+      render() {
+        if (this.state.error !== null) {
+          return h("div", { className: "mono-pane-error", role: "alert" },
+            h("div", { className: "mono-pane-error-title" }, t("pane.error.title")),
+            h("div", { className: "mono-pane-error-text" },
+              String(this.state.error?.message ?? this.state.error)),
+            h("button", {
+              type: "button",
+              className: "mono-pane-error-retry",
+              "data-mono-pane-retry": "true",
+              onClick: this.retry,
+            }, t("pane.error.retry")));
+        }
+        return this.props.children;
+      }
     }
 
     // ---- sash drag: preview here, commit once on release -----------------------
@@ -2072,18 +2098,19 @@ window.__ModuleLoader__.load({
           onOpenSession: props.onOpenSession,
           onClosePane: props.onClosePane,
         }),
-        entering ? null : tab === undefined
-          ? h(PaneEmpty, { paneId, onOpenSession: props.onOpenSession })
-          : h(Pane, {
-            // key: switching tabs must remount the native conversation, otherwise
-            // the SessionProvider keeps the old session's scope.
-            key: tab.sessionId,
-            sessionId: tab.sessionId,
-            sessions: props.sessions,
-            renderSlot: props.renderSlot,
-            renderFactorySlot: props.renderFactorySlot,
-            SessionProvider: props.SessionProvider,
-          }));
+        entering ? null : h(PaneBoundary, { key: tab?.sessionId ?? "empty:" + paneId },
+          tab === undefined
+            ? h(PaneEmpty, { paneId, onOpenSession: props.onOpenSession })
+            : h(Pane, {
+              // key: switching tabs must remount the native conversation, otherwise
+              // the SessionProvider keeps the old session's scope.
+              key: tab.sessionId,
+              sessionId: tab.sessionId,
+              sessions: props.sessions,
+              renderSlot: props.renderSlot,
+              renderFactorySlot: props.renderFactorySlot,
+              SessionProvider: props.SessionProvider,
+            })));
     }
 
     function PaneNode(props) {
@@ -2097,7 +2124,7 @@ window.__ModuleLoader__.load({
       react.useEffect(() => () => {
         if (sashDrag !== null && sashDrag.splitId === splitId) endSashDrag(false);
       }, [splitId]);
-      if (node === null || node === undefined) return h("div", { className: "mono-empty" }, "no layout");
+      if (node === null || node === undefined) return h("div", { className: "mono-empty" }, t("tree.noLayout"));
 
       if (node.type === "leaf") return h(PaneLeaf, { ...props, paneId: node.paneId });
 
@@ -2470,7 +2497,10 @@ window.__ModuleLoader__.load({
     }
 
     /** CSS text, inlined from src/client/style.css. */
-    const MONO_STYLE_TEXT = ".mono-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  padding: 8px;\n  gap: 8px;\n  box-sizing: border-box;\n}\n\n.mono-toolbar {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 8px;\n}\n\n.mono-tool-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 26px;\n  height: 26px;\n  padding: 0;\n  font: 16px/1 ui-monospace, monospace;\n  color: inherit;\n  background: transparent;\n  border: 1px solid var(--dsh-border, #ddd);\n  border-radius: 6px;\n  cursor: pointer;\n}\n\n.mono-tool-btn:hover {\n  background: rgba(127, 127, 127, 0.12);\n}\n\n.mono-tree {\n  display: flex;\n  flex: 1 1 0;\n  min-width: 0;\n  min-height: 0;\n}\n\n/* Same box model in both axes: children flex-grow by their share of sizes. */\n.mono-split {\n  display: flex;\n  flex: 1 1 0;\n  min-width: 0;\n  min-height: 0;\n}\n\n.mono-cell {\n  display: flex;\n  flex-basis: 0;\n  flex-shrink: 1;\n  min-width: 0;\n  min-height: 0;\n  /* T08: a split changes every share at once; easing the shares makes the\n     neighbours follow the new pane instead of jumping. Kept off during a sash\n     drag (below) so the pointer stays 1:1. */\n  transition: flex-grow 150ms cubic-bezier(0.2, 0, 0.1, 1);\n}\n\n/* T08: the pane a split created slides in from the edge it came from. */\n@keyframes mono-pane-slide-in {\n  from {\n    transform: translate3d(var(--mono-enter-x, 0px), var(--mono-enter-y, 0px), 0);\n    opacity: 0.35;\n  }\n  to {\n    transform: none;\n    opacity: 1;\n  }\n}\n\n.mono-pane-enter {\n  position: relative;\n  z-index: 1;\n  will-change: transform, opacity;\n  animation: mono-pane-slide-in 150ms cubic-bezier(0.2, 0, 0.1, 1);\n}\n\n/* Visible now, draggable in T07: fixed flex-basis keeps the shares exact. */\n.mono-sash {\n  flex: 0 0 6px;\n  align-self: stretch;\n  background: var(--dsh-border, #ddd);\n  opacity: 0.45;\n  border-radius: 3px;\n  touch-action: none;\n}\n\n.mono-sash:hover {\n  opacity: 0.8;\n}\n\n.mono-split[data-mono-dir=\"row\"] > .mono-sash {\n  cursor: col-resize;\n}\n\n.mono-split[data-mono-dir=\"column\"] > .mono-sash {\n  cursor: row-resize;\n}\n\n/* A drag must not select the host's transcript text under the pointer. */\nbody.mono-sash-dragging {\n  cursor: grabbing;\n  -webkit-user-select: none;\n  user-select: none;\n}\n\nbody.mono-sash-dragging * {\n  cursor: grabbing !important;\n  -webkit-user-select: none !important;\n  user-select: none !important;\n}\n\n/* A sash drag must stay 1:1 under the pointer: no easing on the shares. */\nbody.mono-sash-dragging .mono-cell {\n  transition: none;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .mono-cell {\n    transition: none;\n  }\n  .mono-pane-enter {\n    animation: none;\n  }\n}\n\n.mono-pane {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n  border: 1px solid var(--dsh-border, #ddd);\n  border-radius: 8px;\n  overflow: hidden;\n}\n\n.mono-pane-active {\n  border-color: var(--dsh-accent, #6a8dff);\n}\n\n.mono-pane-body {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n  position: relative;\n}\n\n.mono-pane-head {\n  flex: none;\n  min-width: 0;\n}\n\n/* The host content root is height:100%, so give it a definite flex parent. */\n.mono-pane-content {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n}\n\n.mono-pane-content > * {\n  flex: 1 1 0;\n  min-width: 0;\n  min-height: 0;\n}\n\n.mono-empty {\n  padding: 12px;\n  font: 12px ui-monospace, monospace;\n  opacity: 0.6;\n}\n\n/* ---- tab strip ------------------------------------------------------------ */\n.mono-tabs {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 2px;\n  padding: 3px 4px;\n  overflow-x: auto;\n  scrollbar-width: none;\n  border-bottom: 1px solid var(--dsh-border, #ddd);\n}\n\n.mono-tabs::-webkit-scrollbar {\n  display: none;\n}\n\n.mono-tab {\n  display: flex;\n  flex: 0 1 auto;\n  align-items: center;\n  gap: 4px;\n  min-width: 0;\n  max-width: 220px;\n  padding: 2px 3px 2px 8px;\n  font: 12px/1.6 ui-monospace, monospace;\n  border: 1px solid transparent;\n  border-radius: 6px;\n  cursor: pointer;\n  opacity: 0.7;\n}\n\n.mono-tab:hover {\n  background: rgba(127, 127, 127, 0.12);\n  opacity: 1;\n}\n\n.mono-tab-active {\n  background: rgba(127, 127, 127, 0.16);\n  border-color: var(--dsh-border, #ddd);\n  opacity: 1;\n}\n\n.mono-tab-title {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* preview: transient tab, replaced by the next session opened in this pane. */\n.mono-tab-preview .mono-tab-title {\n  font-style: italic;\n}\n\n/* While a tab is in flight: no text selection, and the whole window shows the\n   grab cursor even when the pointer is over another pane's content. */\nbody.mono-dragging {\n  user-select: none;\n  cursor: grabbing;\n}\n\nbody.mono-dragging .mono-tab {\n  cursor: grabbing;\n}\n\n/* Drop hint: fixed overlays (never part of the flex layout), one wash for the\n   half the new pane will occupy, one 2px accent line on the split itself. */\n.mono-drop-wash {\n  position: fixed;\n  z-index: 70;\n  pointer-events: none;\n  background: var(--dsh-accent-wash, rgba(106, 141, 255, 0.14));\n  border-radius: 4px;\n}\n\n/* centre drop: no split line, the whole pane is the destination */\n.mono-drop-wash.mono-drop-merge {\n  border: 2px solid var(--dsh-accent, #6a8dff);\n  border-radius: 6px;\n  background: var(--dsh-accent-wash, rgba(106, 141, 255, 0.1));\n}\n\n.mono-drop-line {\n  position: fixed;\n  z-index: 71;\n  pointer-events: none;\n  background: var(--dsh-accent, #6a8dff);\n  border-radius: 1px;\n}\n\n.mono-tab-close,\n.mono-tab-add {\n  display: inline-flex;\n  flex: none;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 16px;\n  padding: 0;\n  font: 12px/1 ui-monospace, monospace;\n  color: inherit;\n  background: transparent;\n  border: 0;\n  border-radius: 4px;\n  cursor: pointer;\n  opacity: 0.6;\n}\n\n.mono-tab-close:hover,\n.mono-tab-add:hover {\n  background: rgba(127, 127, 127, 0.24);\n  opacity: 1;\n}\n\n.mono-tab-add {\n  width: 20px;\n  height: 20px;\n  font-size: 14px;\n}\n\n/* Empty pane: the tab strip stays, the pane shows where to start. */\n.mono-pane-empty {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  min-height: 0;\n}\n\n.mono-pane-empty-title {\n  font: 12px ui-monospace, monospace;\n  opacity: 0.55;\n}\n\n.mono-pane-empty-btn {\n  padding: 4px 12px;\n  font: 12px/1.4 ui-monospace, monospace;\n  color: inherit;\n  background: transparent;\n  border: 1px solid var(--dsh-border, #ddd);\n  border-radius: 6px;\n  cursor: pointer;\n}\n\n.mono-pane-empty-btn:hover {\n  background: rgba(127, 127, 127, 0.12);\n}\n\n/* ---- in-pane session picker ----------------------------------------------- */\n/* This wrapper exists only to anchor the popover: .mono-tabs scrolls, and a\n   scrolling box clips absolutely positioned children. */\n.mono-tabstrip {\n  position: relative;\n  display: flex;\n  flex: none;\n  flex-direction: column;\n}\n\n.mono-picker {\n  position: absolute;\n  top: calc(100% + 4px);\n  left: 4px;\n  z-index: 40;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 200px;\n  max-width: 300px;\n  max-height: 320px;\n  overflow-y: auto;\n  padding: 6px;\n  font: 12px/1.6 ui-monospace, monospace;\n  /* System colors follow the host's color-scheme; no theme token needed. */\n  color: CanvasText;\n  background: Canvas;\n  border: 1px solid var(--dsh-border, #ddd);\n  border-radius: 8px;\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);\n}\n\n.mono-picker-new,\n.mono-picker-item {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 4px 8px;\n  font: inherit;\n  color: inherit;\n  text-align: left;\n  background: transparent;\n  border: 0;\n  border-radius: 6px;\n  cursor: pointer;\n}\n\n.mono-picker-new {\n  border-bottom: 1px solid var(--dsh-border, #ddd);\n  border-radius: 6px 6px 0 0;\n}\n\n.mono-picker-new:hover,\n.mono-picker-item:hover {\n  background: rgba(127, 127, 127, 0.16);\n}\n\n.mono-picker-head {\n  padding: 6px 8px 2px;\n  font-size: 11px;\n  opacity: 0.6;\n}\n\n.mono-picker-title {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* Several sessions can share a title (tmp, tmp…): the cwd basename is how the\n   host's own sidebar tells them apart. */\n.mono-picker-dir {\n  flex: none;\n  font-size: 11px;\n  opacity: 0.5;\n}\n\n/* Already in this pane: marked, still clickable (opening it only focuses it). */\n.mono-picker-item-held {\n  opacity: 0.7;\n}\n\n.mono-picker-check {\n  margin-left: auto;\n  opacity: 0.9;\n}\n\n.mono-picker-empty {\n  padding: 6px 8px;\n  opacity: 0.55;\n}\n\n/* The way back to the host's own view; without it the bounce traps. */\n.mono-tool-exit {\n  width: auto;\n  margin-left: auto;\n  padding: 0 10px;\n  font-family: inherit;\n  font-size: 12px;\n}\n";
+    const MONO_STYLE_TEXT = ".mono-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  padding: 8px;\n  gap: 8px;\n  box-sizing: border-box;\n}\n\n.mono-toolbar {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 8px;\n}\n\n.mono-tool-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 26px;\n  height: 26px;\n  padding: 0;\n  font: 16px/1 ui-monospace, monospace;\n  color: inherit;\n  background: transparent;\n  border: 1px solid var(--dsh-border, #ddd);\n  border-radius: 6px;\n  cursor: pointer;\n}\n\n.mono-tool-btn:hover {\n  background: rgba(127, 127, 127, 0.12);\n}\n\n.mono-tree {\n  display: flex;\n  flex: 1 1 0;\n  min-width: 0;\n  min-height: 0;\n}\n\n/* Same box model in both axes: children flex-grow by their share of sizes. */\n.mono-split {\n  display: flex;\n  flex: 1 1 0;\n  min-width: 0;\n  min-height: 0;\n}\n\n.mono-cell {\n  display: flex;\n  flex-basis: 0;\n  flex-shrink: 1;\n  min-width: 0;\n  min-height: 0;\n  /* T08: a split changes every share at once; easing the shares makes the\n     neighbours follow the new pane instead of jumping. Kept off during a sash\n     drag (below) so the pointer stays 1:1. */\n  transition: flex-grow 150ms cubic-bezier(0.2, 0, 0.1, 1);\n}\n\n/* T08: the pane a split created slides in from the edge it came from. */\n@keyframes mono-pane-slide-in {\n  from {\n    transform: translate3d(var(--mono-enter-x, 0px), var(--mono-enter-y, 0px), 0);\n    opacity: 0.35;\n  }\n  to {\n    transform: none;\n    opacity: 1;\n  }\n}\n\n.mono-pane-enter {\n  position: relative;\n  z-index: 1;\n  will-change: transform, opacity;\n  animation: mono-pane-slide-in 150ms cubic-bezier(0.2, 0, 0.1, 1);\n}\n\n/* Visible now, draggable in T07: fixed flex-basis keeps the shares exact. */\n.mono-sash {\n  flex: 0 0 6px;\n  align-self: stretch;\n  background: var(--dsh-border, #ddd);\n  opacity: 0.45;\n  border-radius: 3px;\n  touch-action: none;\n}\n\n.mono-sash:hover {\n  opacity: 0.8;\n}\n\n.mono-split[data-mono-dir=\"row\"] > .mono-sash {\n  cursor: col-resize;\n}\n\n.mono-split[data-mono-dir=\"column\"] > .mono-sash {\n  cursor: row-resize;\n}\n\n/* A drag must not select the host's transcript text under the pointer. */\nbody.mono-sash-dragging {\n  cursor: grabbing;\n  -webkit-user-select: none;\n  user-select: none;\n}\n\nbody.mono-sash-dragging * {\n  cursor: grabbing !important;\n  -webkit-user-select: none !important;\n  user-select: none !important;\n}\n\n/* A sash drag must stay 1:1 under the pointer: no easing on the shares. */\nbody.mono-sash-dragging .mono-cell {\n  transition: none;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .mono-cell {\n    transition: none;\n  }\n  .mono-pane-enter {\n    animation: none;\n  }\n}\n\n.mono-pane {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n  border: 1px solid var(--dsh-border, #ddd);\n  border-radius: 8px;\n  overflow: hidden;\n}\n\n.mono-pane-active {\n  border-color: var(--dsh-accent, #6a8dff);\n}\n\n.mono-pane-body {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n  position: relative;\n}\n\n.mono-pane-head {\n  flex: none;\n  min-width: 0;\n}\n\n/* The host content root is height:100%, so give it a definite flex parent. */\n.mono-pane-content {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n}\n\n.mono-pane-content > * {\n  flex: 1 1 0;\n  min-width: 0;\n  min-height: 0;\n}\n\n.mono-empty {\n  padding: 12px;\n  font: 12px ui-monospace, monospace;\n  opacity: 0.6;\n}\n\n/* ---- tab strip ------------------------------------------------------------ */\n.mono-tabs {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 2px;\n  padding: 3px 4px;\n  overflow-x: auto;\n  scrollbar-width: none;\n  border-bottom: 1px solid var(--dsh-border, #ddd);\n}\n\n.mono-tabs::-webkit-scrollbar {\n  display: none;\n}\n\n.mono-tab {\n  display: flex;\n  flex: 0 1 auto;\n  align-items: center;\n  gap: 4px;\n  min-width: 0;\n  max-width: 220px;\n  padding: 2px 3px 2px 8px;\n  font: 12px/1.6 ui-monospace, monospace;\n  border: 1px solid transparent;\n  border-radius: 6px;\n  cursor: pointer;\n  opacity: 0.7;\n}\n\n.mono-tab:hover {\n  background: rgba(127, 127, 127, 0.12);\n  opacity: 1;\n}\n\n.mono-tab-active {\n  background: rgba(127, 127, 127, 0.16);\n  border-color: var(--dsh-border, #ddd);\n  opacity: 1;\n}\n\n.mono-tab-title {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* preview: transient tab, replaced by the next session opened in this pane. */\n.mono-tab-preview .mono-tab-title {\n  font-style: italic;\n}\n\n/* While a tab is in flight: no text selection, and the whole window shows the\n   grab cursor even when the pointer is over another pane's content. */\nbody.mono-dragging {\n  user-select: none;\n  cursor: grabbing;\n}\n\nbody.mono-dragging .mono-tab {\n  cursor: grabbing;\n}\n\n/* Drop hint: fixed overlays (never part of the flex layout), one wash for the\n   half the new pane will occupy, one 2px accent line on the split itself. */\n.mono-drop-wash {\n  position: fixed;\n  z-index: 70;\n  pointer-events: none;\n  background: var(--dsh-accent-wash, rgba(106, 141, 255, 0.14));\n  border-radius: 4px;\n}\n\n/* centre drop: no split line, the whole pane is the destination */\n.mono-drop-wash.mono-drop-merge {\n  border: 2px solid var(--dsh-accent, #6a8dff);\n  border-radius: 6px;\n  background: var(--dsh-accent-wash, rgba(106, 141, 255, 0.1));\n}\n\n.mono-drop-line {\n  position: fixed;\n  z-index: 71;\n  pointer-events: none;\n  background: var(--dsh-accent, #6a8dff);\n  border-radius: 1px;\n}\n\n.mono-tab-close,\n.mono-tab-add {\n  display: inline-flex;\n  flex: none;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 16px;\n  padding: 0;\n  font: 12px/1 ui-monospace, monospace;\n  color: inherit;\n  background: transparent;\n  border: 0;\n  border-radius: 4px;\n  cursor: pointer;\n  opacity: 0.6;\n}\n\n.mono-tab-close:hover,\n.mono-tab-add:hover {\n  background: rgba(127, 127, 127, 0.24);\n  opacity: 1;\n}\n\n.mono-tab-add {\n  width: 20px;\n  height: 20px;\n  font-size: 14px;\n}\n\n/* Empty pane: the tab strip stays, the pane shows where to start. */\n.mono-pane-empty {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  min-height: 0;\n}\n\n.mono-pane-empty-title {\n  font: 12px ui-monospace, monospace;\n  opacity: 0.55;\n}\n\n.mono-pane-empty-btn {\n  padding: 4px 12px;\n  font: 12px/1.4 ui-monospace, monospace;\n  color: inherit;\n  background: transparent;\n  border: 1px solid var(--dsh-border, #ddd);\n  border-radius: 6px;\n  cursor: pointer;\n}\n\n.mono-pane-empty-btn:hover {\n  background: rgba(127, 127, 127, 0.12);\n}\n\n/* Pane-level crash: the strip stays usable, the body explains itself. */\n.mono-pane-error {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  min-height: 0;\n  padding: 24px;\n  text-align: center;\n}\n\n.mono-pane-error-title {\n  font: 600 13px ui-monospace, monospace;\n}\n\n.mono-pane-error-text {\n  max-width: 44ch;\n  font: 12px ui-monospace, monospace;\n  opacity: 0.6;\n  overflow-wrap: anywhere;\n}\n\n.mono-pane-error-retry {\n  padding: 4px 12px;\n  font: 12px/1.4 ui-monospace, monospace;\n  color: inherit;\n  background: transparent;\n  border: 1px solid var(--dsh-border, #ddd);\n  border-radius: 6px;\n  cursor: pointer;\n}\n\n.mono-pane-error-retry:hover {\n  background: rgba(127, 127, 127, 0.12);\n}\n\n/* Whole-workspace fallback: still full-height, still offers the two ways out. */\n.mono-workspace-error {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 12px;\n  height: 100%;\n  padding: 24px;\n  box-sizing: border-box;\n  text-align: center;\n}\n\n.mono-workspace-error-title {\n  font: 600 14px ui-monospace, monospace;\n}\n\n.mono-workspace-error-text {\n  max-width: 52ch;\n  font: 12px ui-monospace, monospace;\n  opacity: 0.6;\n  overflow-wrap: anywhere;\n}\n\n.mono-workspace-error-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  justify-content: center;\n}\n\n.mono-workspace-error-actions button {\n  padding: 4px 12px;\n  font: 12px/1.4 ui-monospace, monospace;\n  color: inherit;\n  background: transparent;\n  border: 1px solid var(--dsh-border, #ddd);\n  border-radius: 6px;\n  cursor: pointer;\n}\n\n.mono-workspace-error-actions button:hover {\n  background: rgba(127, 127, 127, 0.12);\n}\n\n/* ---- in-pane session picker ----------------------------------------------- */\n/* This wrapper exists only to anchor the popover: .mono-tabs scrolls, and a\n   scrolling box clips absolutely positioned children. */\n.mono-tabstrip {\n  position: relative;\n  display: flex;\n  flex: none;\n  flex-direction: column;\n}\n\n.mono-picker {\n  position: absolute;\n  top: calc(100% + 4px);\n  left: 4px;\n  z-index: 40;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 200px;\n  max-width: 300px;\n  max-height: 320px;\n  overflow-y: auto;\n  padding: 6px;\n  font: 12px/1.6 ui-monospace, monospace;\n  /* System colors follow the host's color-scheme; no theme token needed. */\n  color: CanvasText;\n  background: Canvas;\n  border: 1px solid var(--dsh-border, #ddd);\n  border-radius: 8px;\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);\n}\n\n.mono-picker-new,\n.mono-picker-item {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 4px 8px;\n  font: inherit;\n  color: inherit;\n  text-align: left;\n  background: transparent;\n  border: 0;\n  border-radius: 6px;\n  cursor: pointer;\n}\n\n.mono-picker-new {\n  border-bottom: 1px solid var(--dsh-border, #ddd);\n  border-radius: 6px 6px 0 0;\n}\n\n.mono-picker-new:hover,\n.mono-picker-item:hover {\n  background: rgba(127, 127, 127, 0.16);\n}\n\n.mono-picker-head {\n  padding: 6px 8px 2px;\n  font-size: 11px;\n  opacity: 0.6;\n}\n\n.mono-picker-title {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n/* Several sessions can share a title (tmp, tmp…): the cwd basename is how the\n   host's own sidebar tells them apart. */\n.mono-picker-dir {\n  flex: none;\n  font-size: 11px;\n  opacity: 0.5;\n}\n\n/* Already in this pane: marked, still clickable (opening it only focuses it). */\n.mono-picker-item-held {\n  opacity: 0.7;\n}\n\n.mono-picker-check {\n  margin-left: auto;\n  opacity: 0.9;\n}\n\n.mono-picker-empty {\n  padding: 6px 8px;\n  opacity: 0.55;\n}\n\n/* The way back to the host's own view; without it the bounce traps. */\n.mono-tool-exit {\n  width: auto;\n  margin-left: auto;\n  padding: 0 10px;\n  font-family: inherit;\n  font-size: 12px;\n}\n";
+
+    /** UI copy, inlined from locale/*.json; meta stays host-read only. */
+    const MONO_COPY = {"en":{"toolbar.splitRight":"Split right","toolbar.exit":"Back to host view","shortcut.focus.left":"Focus left","shortcut.focus.right":"Focus right","shortcut.focus.up":"Focus up","shortcut.focus.down":"Focus down","shortcut.split.right":"Split right","shortcut.split.down":"Split down","pane.empty.hint":"Pick a session from +, or drop a tab here","pane.empty.open":"Open a session","pane.error.title":"This pane crashed","pane.error.retry":"Retry","pane.opening":"Opening session...","pane.noFactory":"Conversation unavailable","pane.noSessions":"Sessions unavailable","pane.noBinding":"Session is no longer available","pane.noProvider":"Session scope unavailable","tab.close":"Close tab","tab.add":"Open a session","tab.closePane":"Close this pane","picker.dialog":"Open a session","picker.new":"New session","picker.recent":"Recent sessions","picker.empty":"No sessions yet","tree.noLayout":"No layout","error.workspace.title":"The workspace crashed","error.workspace.reset":"Back to a single pane","error.workspace.exit":"Back to host view"},"zh":{"toolbar.splitRight":"向右分栏","toolbar.exit":"回到宿主视图","shortcut.focus.left":"焦点：左","shortcut.focus.right":"焦点：右","shortcut.focus.up":"焦点：上","shortcut.focus.down":"焦点：下","shortcut.split.right":"分栏：向右","shortcut.split.down":"分栏：向下","pane.empty.hint":"从 + 选择会话，或拖一个标签到这里","pane.empty.open":"打开会话","pane.error.title":"此栏出错","pane.error.retry":"重试","pane.opening":"正在打开会话…","pane.noFactory":"对话暂不可用","pane.noSessions":"会话服务不可用","pane.noBinding":"会话已不存在","pane.noProvider":"会话作用域不可用","tab.close":"关闭标签","tab.add":"打开会话","tab.closePane":"关闭此栏","picker.dialog":"打开会话","picker.new":"新建会话","picker.recent":"最近会话","picker.empty":"还没有会话","tree.noLayout":"没有布局","error.workspace.title":"工作区出错","error.workspace.reset":"回到单栏视图","error.workspace.exit":"回到宿主视图"}};
 
     // ---- plugin root -----------------------------------------------------------
     /** Services resolve lazily: cordis may materialise them after apply() ran. */
@@ -2633,7 +2663,7 @@ window.__ModuleLoader__.load({
             return;
           }
           // Any id other than null is another global panel the user picked on
-          // purpose (插件, settings…): drop the intent, they are not coming back to
+          // purpose (plugins, settings...): drop the intent, they are not coming back to
           // Mono by accident. Clicking a session from inside that panel must leave
           // them there, and watchSessions still parks the session in a Mono tab.
           if (activePanel() !== null) { monoIntent = false; return; }
@@ -2771,6 +2801,85 @@ window.__ModuleLoader__.load({
       return ids[0] ?? null;
     }
 
+    /** Leave Mono for the host's own view; also the workspace fallback's escape. */
+    function leaveMono() {
+      monoIntent = false;
+      const host = service("layout");
+      if (host === undefined || typeof host.selectPanel !== "function") { log("no layout service"); return; }
+      try { host.selectPanel(null); } catch (error) { log("exit to host failed", String(error)); }
+    }
+
+    /**
+     * Recovery for a crashed workspace: one pane, keeping the active session. The
+     * store itself is page-level and may be the thing that threw, so every read is
+     * guarded; a failure here still leaves the host-view exit usable.
+     */
+    function resetToSinglePane() {
+      try {
+        const current = workspaceGet();
+        // The crash may land on the very first render, before MonoRoot ever called
+        // bootWorkspace: workspaceUpdate() no-ops while the store is still null, and
+        // the next render would boot the old layout right back. Start the one pane
+        // directly in that case; setState re-renders and picks it up.
+        if (current === null) { workspaceStart(nextPaneId(), undefined); return; }
+        const pane = paneOf(current.panes, current.active);
+        const tab = pane?.tabs?.[pane.activeIndex];
+        const paneId = nextPaneId();
+        workspaceUpdate(() => ({
+          tree: leaf(paneId),
+          panes: {
+            [paneId]: tab === undefined
+              ? emptyPane()
+              : { tabs: [{ sessionId: tab.sessionId, preview: false }], activeIndex: 0 },
+          },
+          active: paneId,
+        }));
+      } catch (error) {
+        log("reset layout failed", String(error));
+      }
+    }
+
+    /**
+     * Whole-workspace fallback. A pane boundary keeps one broken conversation from
+     * taking the page down; this one is the last resort for the layout itself, so
+     * it carries both a way back to one pane and the host-view exit.
+     */
+    class WorkspaceBoundary extends react.Component {
+      constructor(props) {
+        super(props);
+        this.state = { error: null };
+        this.recover = this.recover.bind(this);
+        this.exit = this.exit.bind(this);
+      }
+      static getDerivedStateFromError(error) { return { error }; }
+      componentDidCatch(error) { log("workspace crashed", String(error?.message ?? error)); }
+      recover() {
+        resetToSinglePane();
+        this.setState({ error: null });
+      }
+      exit() { leaveMono(); }
+      render() {
+        if (this.state.error !== null) {
+          return h("div", { className: "mono-workspace-error", role: "alert" },
+            h("div", { className: "mono-workspace-error-title" }, t("error.workspace.title")),
+            h("div", { className: "mono-workspace-error-text" },
+              String(this.state.error?.message ?? this.state.error)),
+            h("div", { className: "mono-workspace-error-actions" },
+              h("button", {
+                type: "button",
+                "data-mono-recover": "true",
+                onClick: this.recover,
+              }, t("error.workspace.reset")),
+              h("button", {
+                type: "button",
+                "data-mono-exit-host": "true",
+                onClick: this.exit,
+              }, t("error.workspace.exit"))));
+        }
+        return this.props.children;
+      }
+    }
+
     /** The main-slot panel body: a layout tree whose leaves are tab strips. */
     function MonoRoot(props) {
       const sessions = service("sessions");
@@ -2842,30 +2951,25 @@ window.__ModuleLoader__.load({
       // The way back to the host's own view, and the only thing that clears the
       // intent: leaving through the host (clicking a sidebar session) is answered
       // by the bounce, so without this button Mono would be a one-way door.
-      const exitToHost = () => {
-        monoIntent = false;
-        const host = service("layout");
-        if (host === undefined || typeof host.selectPanel !== "function") { log("no layout service"); return; }
-        try { host.selectPanel(null); } catch (error) { log("exit to host failed", String(error)); }
-      };
+      const exitToHost = leaveMono;
 
       return h("div", { className: "mono-root", ref: rootEl },
         h("div", { className: "mono-toolbar" },
           h("button", {
             type: "button",
             className: "mono-tool-btn",
-            title: "Split right",
-            "aria-label": "Split right",
+            title: t("toolbar.splitRight"),
+            "aria-label": t("toolbar.splitRight"),
             onClick: () => workspaceSplit(layout.active, nextPaneId()),
           }, "+"),
           h("button", {
             type: "button",
             className: "mono-tool-btn mono-tool-exit",
-            title: "回到宿主视图",
-            "aria-label": "回到宿主视图",
+            title: t("toolbar.exit"),
+            "aria-label": t("toolbar.exit"),
             "data-mono-exit": "true",
             onClick: exitToHost,
-          }, "回到宿主视图")),
+          }, t("toolbar.exit"))),
         h(PaneTree, {
           tree: painted.tree,
           ids: listState?.ids,
@@ -2897,10 +3001,17 @@ window.__ModuleLoader__.load({
       // layout is read for the occupancy and written only on the user's behalf:
       // selectPanel("mono") is the bounce, selectPanel(null) is the exit they asked
       // for by pressing the button.
-      inject: ["slots", "layout", "shortcuts"],
+      inject: ["slots", "layout", "shortcuts", "locale"],
       apply(ctx) {
         CTX = ctx;
         ensureStyle();
+        // Dictionaries are data from locale/*.json, inlined by the build; binding
+        // is enough for live switches because the slot outlet re-renders on locale
+        // revision and the bound t re-reads the registry per call.
+        ctx.effect(() => {
+          translate = ctx.locale.bind(MONO_NS);
+          return ctx.locale.register(MONO_NS, MONO_COPY);
+        }, "mono: dictionaries");
         // Page-level, not panel-level: it has to keep receiving panel switches while
         // MonoRoot is unmounted, and a write on the way out must not be dropped.
         ctx.effect(watchPanelIntent);
@@ -2919,7 +3030,7 @@ window.__ModuleLoader__.load({
             name: "main",
             key: PANEL_ID,
             children: { [PANE_SLOT]: { kind: "list", scope: "session-maybe" } },
-          }, MonoRoot)
+          }, (props) => h(WorkspaceBoundary, null, h(MonoRoot, props)))
         ));
 
         // T10: every mono command in one table, registered one id at a time.
@@ -2943,7 +3054,7 @@ window.__ModuleLoader__.load({
             ...["left", "right", "up", "down"].map((dir) => ({
               id: "mono.focus." + dir,
               alias: "mono focus " + dir,
-              label: "焦点：" + dir,
+              labelKey: "shortcut.focus." + dir,
               code: "Arrow" + dir[0].toUpperCase() + dir.slice(1),
               modifiers: ["primary", "alt"],
               web: true,
@@ -2953,14 +3064,14 @@ window.__ModuleLoader__.load({
               run: () => workspaceMoveFocus(dir),
             })),
             {
-              id: "mono.split.right", alias: "mono split right", label: "分栏：向右",
+              id: "mono.split.right", alias: "mono split right", labelKey: "shortcut.split.right",
               code: "KeyD", modifiers: ["primary"], web: false,
               // Splitting while typing is a reasonable ask; Cmd+D is not a text key.
               regions: ["page", "editable"],
               run: () => splitActive("row"),
             },
             {
-              id: "mono.split.down", alias: "mono split down", label: "分栏：向下",
+              id: "mono.split.down", alias: "mono split down", labelKey: "shortcut.split.down",
               code: "KeyD", modifiers: ["primary", "shift"], web: false,
               regions: ["page", "editable"],
               run: () => splitActive("column"),
@@ -2980,7 +3091,7 @@ window.__ModuleLoader__.load({
             try {
               disposers.push(ctx.shortcuts.register({
                 id: command.id,
-                label: () => command.label,
+                label: () => t(command.labelKey),
                 aliases: [command.alias],
                 defaults,
                 regions: command.regions,

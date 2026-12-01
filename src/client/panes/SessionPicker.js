@@ -114,7 +114,7 @@ function SessionPicker(props) {
   }, [paneId]);
 
   const items = ids.length === 0
-    ? [h("div", { key: "none", className: "mono-picker-empty" }, "还没有会话")]
+    ? [h("div", { key: "none", className: "mono-picker-empty" }, t("picker.empty"))]
     : ids.map((sessionId) => {
       const title = tabTitle(byId, sessionId);
       const inPane = held.has(sessionId);
@@ -137,7 +137,7 @@ function SessionPicker(props) {
   return h("div", {
     className: "mono-picker",
     role: "dialog",
-    "aria-label": "Open a session",
+    "aria-label": t("picker.dialog"),
     "data-mono-picker": paneId,
   },
     h("button", {
@@ -145,7 +145,7 @@ function SessionPicker(props) {
       className: "mono-picker-new",
       "data-mono-picker-new": "true",
       onClick: () => props.onNew(),
-    }, "新建会话"),
-    h("div", { className: "mono-picker-head" }, "最近会话"),
+    }, t("picker.new")),
+    h("div", { className: "mono-picker-head" }, t("picker.recent")),
     items);
 }

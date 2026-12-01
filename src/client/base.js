@@ -16,6 +16,15 @@ const HEADER_SLOT = "conversation.session.header";
 /** Must be a custom source: "mainView" fights the host over its new-session row. */
 const RETAIN_SOURCE = "mono";
 const STYLE_ID = "dsh-mono-style";
+/** Locale namespace; dictionaries come from locale/*.json through the build. */
+const MONO_NS = "mono";
+
+/**
+ * Bound once in apply(). Before that (or without the locale service) it shows
+ * the key itself, which is what the host's own lookup falls back to as well.
+ */
+let translate = (key) => key;
+function t(key) { return translate(key); }
 
 /** Console only, and nothing on the happy path, so a clean run stays silent. */
 function log(...args) {

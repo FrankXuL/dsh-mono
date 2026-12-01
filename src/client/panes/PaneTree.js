@@ -15,14 +15,45 @@ function PaneTree(props) {
 /** A pane whose last tab was closed: the pane stays, the session does not. */
 function PaneEmpty(props) {
   return h("div", { className: "mono-pane-empty", "data-mono-empty": props.paneId },
-    h("div", { className: "mono-pane-empty-title" }, "从这里开始"),
+    h("div", { className: "mono-pane-empty-title" }, t("pane.empty.hint")),
     h("button", {
       type: "button",
       className: "mono-pane-empty-btn",
-      title: "Open session",
-      "aria-label": "Open session",
+      title: t("pane.empty.open"),
+      "aria-label": t("pane.empty.open"),
       onClick: () => props.onOpenSession(props.paneId),
-    }, "打开会话"));
+    }, t("pane.empty.open")));
+}
+
+/**
+ * Pane-level boundary: a broken conversation takes its own body down, not the
+ * tab strip or the other panes. Keyed by session in PaneLeaf, so a retry or a
+ * tab switch mounts a fresh boundary; the retry button resets this one.
+ */
+class PaneBoundary extends react.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+    this.retry = this.retry.bind(this);
+  }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) { log("pane crashed", String(error?.message ?? error)); }
+  retry() { this.setState({ error: null }); }
+  render() {
+    if (this.state.error !== null) {
+      return h("div", { className: "mono-pane-error", role: "alert" },
+        h("div", { className: "mono-pane-error-title" }, t("pane.error.title")),
+        h("div", { className: "mono-pane-error-text" },
+          String(this.state.error?.message ?? this.state.error)),
+        h("button", {
+          type: "button",
+          className: "mono-pane-error-retry",
+          "data-mono-pane-retry": "true",
+          onClick: this.retry,
+        }, t("pane.error.retry")));
+    }
+    return this.props.children;
+  }
 }
 
 // ---- sash drag: preview here, commit once on release -----------------------
@@ -208,18 +239,19 @@ function PaneLeaf(props) {
       onOpenSession: props.onOpenSession,
       onClosePane: props.onClosePane,
     }),
-    entering ? null : tab === undefined
-      ? h(PaneEmpty, { paneId, onOpenSession: props.onOpenSession })
-      : h(Pane, {
-        // key: switching tabs must remount the native conversation, otherwise
-        // the SessionProvider keeps the old session's scope.
-        key: tab.sessionId,
-        sessionId: tab.sessionId,
-        sessions: props.sessions,
-        renderSlot: props.renderSlot,
-        renderFactorySlot: props.renderFactorySlot,
-        SessionProvider: props.SessionProvider,
-      }));
+    entering ? null : h(PaneBoundary, { key: tab?.sessionId ?? "empty:" + paneId },
+      tab === undefined
+        ? h(PaneEmpty, { paneId, onOpenSession: props.onOpenSession })
+        : h(Pane, {
+          // key: switching tabs must remount the native conversation, otherwise
+          // the SessionProvider keeps the old session's scope.
+          key: tab.sessionId,
+          sessionId: tab.sessionId,
+          sessions: props.sessions,
+          renderSlot: props.renderSlot,
+          renderFactorySlot: props.renderFactorySlot,
+          SessionProvider: props.SessionProvider,
+        })));
 }
 
 function PaneNode(props) {
@@ -233,7 +265,7 @@ function PaneNode(props) {
   react.useEffect(() => () => {
     if (sashDrag !== null && sashDrag.splitId === splitId) endSashDrag(false);
   }, [splitId]);
-  if (node === null || node === undefined) return h("div", { className: "mono-empty" }, "no layout");
+  if (node === null || node === undefined) return h("div", { className: "mono-empty" }, t("tree.noLayout"));
 
   if (node.type === "leaf") return h(PaneLeaf, { ...props, paneId: node.paneId });
 

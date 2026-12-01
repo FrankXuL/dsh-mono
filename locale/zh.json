@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "title": "Mono",
+    "description": "并排的智能体会话，每栏都有自己的原生对话、输入框与视图切换。"
+  },
+  "copy": {
+    "toolbar.splitRight": "向右分栏",
+    "toolbar.exit": "回到宿主视图",
+    "shortcut.focus.left": "焦点：左",
+    "shortcut.focus.right": "焦点：右",
+    "shortcut.focus.up": "焦点：上",
+    "shortcut.focus.down": "焦点：下",
+    "shortcut.split.right": "分栏：向右",
+    "shortcut.split.down": "分栏：向下",
+    "pane.empty.hint": "从 + 选择会话，或拖一个标签到这里",
+    "pane.empty.open": "打开会话",
+    "pane.error.title": "此栏出错",
+    "pane.error.retry": "重试",
+    "pane.opening": "正在打开会话…",
+    "pane.noFactory": "对话暂不可用",
+    "pane.noSessions": "会话服务不可用",
+    "pane.noBinding": "会话已不存在",
+    "pane.noProvider": "会话作用域不可用",
+    "tab.close": "关闭标签",
+    "tab.add": "打开会话",
+    "tab.closePane": "关闭此栏",
+    "picker.dialog": "打开会话",
+    "picker.new": "新建会话",
+    "picker.recent": "最近会话",
+    "picker.empty": "还没有会话",
+    "tree.noLayout": "没有布局",
+    "error.workspace.title": "工作区出错",
+    "error.workspace.reset": "回到单栏视图",
+    "error.workspace.exit": "回到宿主视图"
+  }
+}

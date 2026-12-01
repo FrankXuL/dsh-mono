@@ -2,5 +2,35 @@
   "meta": {
     "title": "Mono",
     "description": "Side-by-side agent sessions, each with its own native conversation, composer and view switcher."
+  },
+  "copy": {
+    "toolbar.splitRight": "Split right",
+    "toolbar.exit": "Back to host view",
+    "shortcut.focus.left": "Focus left",
+    "shortcut.focus.right": "Focus right",
+    "shortcut.focus.up": "Focus up",
+    "shortcut.focus.down": "Focus down",
+    "shortcut.split.right": "Split right",
+    "shortcut.split.down": "Split down",
+    "pane.empty.hint": "Pick a session from +, or drop a tab here",
+    "pane.empty.open": "Open a session",
+    "pane.error.title": "This pane crashed",
+    "pane.error.retry": "Retry",
+    "pane.opening": "Opening session...",
+    "pane.noFactory": "Conversation unavailable",
+    "pane.noSessions": "Sessions unavailable",
+    "pane.noBinding": "Session is no longer available",
+    "pane.noProvider": "Session scope unavailable",
+    "tab.close": "Close tab",
+    "tab.add": "Open a session",
+    "tab.closePane": "Close this pane",
+    "picker.dialog": "Open a session",
+    "picker.new": "New session",
+    "picker.recent": "Recent sessions",
+    "picker.empty": "No sessions yet",
+    "tree.noLayout": "No layout",
+    "error.workspace.title": "The workspace crashed",
+    "error.workspace.reset": "Back to a single pane",
+    "error.workspace.exit": "Back to host view"
   }
 }

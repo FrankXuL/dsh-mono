@@ -64,8 +64,8 @@ function TabStrip(props) {
       h("button", {
         type: "button",
         className: "mono-tab-close",
-        title: "Close tab",
-        "aria-label": "Close " + title,
+        title: t("tab.close"),
+        "aria-label": t("tab.close") + " " + title,
         onMouseDown: (event) => event.stopPropagation(),
         onClick: (event) => { event.stopPropagation(); props.onCloseTab(paneId, index); },
       }, "\u00d7"));
@@ -74,8 +74,8 @@ function TabStrip(props) {
     key: "new-tab",
     type: "button",
     className: "mono-tab-add",
-    title: "Open session",
-    "aria-label": "Open session",
+    title: t("tab.add"),
+    "aria-label": t("tab.add"),
     "aria-expanded": pickerOpen ? "true" : "false",
     "data-mono-tab-add": paneId,
     onMouseDown: (event) => event.stopPropagation(),
@@ -88,8 +88,8 @@ function TabStrip(props) {
       key: "close-pane",
       type: "button",
       className: "mono-tab-close mono-pane-close",
-      title: "关闭此栏",
-      "aria-label": "关闭此栏",
+      title: t("tab.closePane"),
+      "aria-label": t("tab.closePane"),
       "data-mono-pane-close": paneId,
       onMouseDown: (event) => event.stopPropagation(),
       onClick: (event) => {

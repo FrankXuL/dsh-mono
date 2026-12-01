@@ -1,17 +1,4 @@
 // ---- one pane: the native conversation in its own SessionProvider -----------
-class PaneBoundary extends react.Component {
-  constructor(props) { super(props); this.state = { error: null }; }
-  static getDerivedStateFromError(error) { return { error }; }
-  componentDidCatch(error) { log("pane crashed", String(error?.message ?? error)); }
-  render() {
-    if (this.state.error !== null) {
-      return h("div", { className: "mono-empty" },
-        "pane error: " + String(this.state.error?.message ?? this.state.error));
-    }
-    return this.props.children;
-  }
-}
-
 // ---- native session header: optional, probed once per page -------------------
 // ponytail: slot names are declared once per app and only the declaring entry
 // may render them, so a third-party pane cannot own "conversation.session.header".
@@ -53,24 +40,23 @@ function Pane(props) {
   // A preview tab is promoted page-side from the session list's updatedAt
   // (index.js watchPreviewUse): the prompt that promotes it usually goes to the
   // host's own Conversation panel, which unmounts this one.
-  if (typeof renderFactorySlot !== "function") return h("div", { className: "mono-empty" }, "no renderFactorySlot");
-  if (sessions === undefined) return h("div", { className: "mono-empty" }, "no sessions service");
+  if (typeof renderFactorySlot !== "function") return h("div", { className: "mono-empty" }, t("pane.noFactory"));
+  if (sessions === undefined) return h("div", { className: "mono-empty" }, t("pane.noSessions"));
   // A pane with no tab renders PaneEmpty in PaneTree, not this component, so a
   // session id always arrives here; a stale one still degrades to "no binding".
   if (reference === undefined) {
-    return h("div", { className: "mono-empty" }, status === "pending" ? "opening session..." : "no binding");
+    return h("div", { className: "mono-empty" }, status === "pending" ? t("pane.opening") : t("pane.noBinding"));
   }
-  if (typeof SessionProvider !== "function") return h("div", { className: "mono-empty" }, "no SessionProvider");
+  if (typeof SessionProvider !== "function") return h("div", { className: "mono-empty" }, t("pane.noProvider"));
   // Header and body must share one provider: the header is a session-scoped
   // registration, so outside this scope it renders nothing.
-  return h(PaneBoundary, null,
-    h(SessionProvider, { session: reference },
-      h("div", { className: "mono-pane-body" },
-        // Probe-then-render: native header when the host allows it, nothing today.
-        h(PaneHeader, { renderSlot: renderSlot }),
-        // No third { slots } argument: widthControls is only injected by the
-        // host's own main-panel call, and it measures the whole main column —
-        // wrong inside a pane (plan.md decision 9).
-        h("div", { className: "mono-pane-content" },
-          renderFactorySlot(CONTENT_FACTORY, { variant: "embedded", phase: "active" })))));
+  return h(SessionProvider, { session: reference },
+    h("div", { className: "mono-pane-body" },
+      // Probe-then-render: native header when the host allows it, nothing today.
+      h(PaneHeader, { renderSlot: renderSlot }),
+      // No third { slots } argument: widthControls is only injected by the
+      // host's own main-panel call, and it measures the whole main column —
+      // wrong inside a pane (plan.md decision 9).
+      h("div", { className: "mono-pane-content" },
+        renderFactorySlot(CONTENT_FACTORY, { variant: "embedded", phase: "active" }))));
 }

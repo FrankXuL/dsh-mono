@@ -159,7 +159,7 @@ function watchPanelIntent() {
         return;
       }
       // Any id other than null is another global panel the user picked on
-      // purpose (插件, settings…): drop the intent, they are not coming back to
+      // purpose (plugins, settings...): drop the intent, they are not coming back to
       // Mono by accident. Clicking a session from inside that panel must leave
       // them there, and watchSessions still parks the session in a Mono tab.
       if (activePanel() !== null) { monoIntent = false; return; }
@@ -297,6 +297,85 @@ function initialSessionId(listState) {
   return ids[0] ?? null;
 }
 
+/** Leave Mono for the host's own view; also the workspace fallback's escape. */
+function leaveMono() {
+  monoIntent = false;
+  const host = service("layout");
+  if (host === undefined || typeof host.selectPanel !== "function") { log("no layout service"); return; }
+  try { host.selectPanel(null); } catch (error) { log("exit to host failed", String(error)); }
+}
+
+/**
+ * Recovery for a crashed workspace: one pane, keeping the active session. The
+ * store itself is page-level and may be the thing that threw, so every read is
+ * guarded; a failure here still leaves the host-view exit usable.
+ */
+function resetToSinglePane() {
+  try {
+    const current = workspaceGet();
+    // The crash may land on the very first render, before MonoRoot ever called
+    // bootWorkspace: workspaceUpdate() no-ops while the store is still null, and
+    // the next render would boot the old layout right back. Start the one pane
+    // directly in that case; setState re-renders and picks it up.
+    if (current === null) { workspaceStart(nextPaneId(), undefined); return; }
+    const pane = paneOf(current.panes, current.active);
+    const tab = pane?.tabs?.[pane.activeIndex];
+    const paneId = nextPaneId();
+    workspaceUpdate(() => ({
+      tree: leaf(paneId),
+      panes: {
+        [paneId]: tab === undefined
+          ? emptyPane()
+          : { tabs: [{ sessionId: tab.sessionId, preview: false }], activeIndex: 0 },
+      },
+      active: paneId,
+    }));
+  } catch (error) {
+    log("reset layout failed", String(error));
+  }
+}
+
+/**
+ * Whole-workspace fallback. A pane boundary keeps one broken conversation from
+ * taking the page down; this one is the last resort for the layout itself, so
+ * it carries both a way back to one pane and the host-view exit.
+ */
+class WorkspaceBoundary extends react.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+    this.recover = this.recover.bind(this);
+    this.exit = this.exit.bind(this);
+  }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) { log("workspace crashed", String(error?.message ?? error)); }
+  recover() {
+    resetToSinglePane();
+    this.setState({ error: null });
+  }
+  exit() { leaveMono(); }
+  render() {
+    if (this.state.error !== null) {
+      return h("div", { className: "mono-workspace-error", role: "alert" },
+        h("div", { className: "mono-workspace-error-title" }, t("error.workspace.title")),
+        h("div", { className: "mono-workspace-error-text" },
+          String(this.state.error?.message ?? this.state.error)),
+        h("div", { className: "mono-workspace-error-actions" },
+          h("button", {
+            type: "button",
+            "data-mono-recover": "true",
+            onClick: this.recover,
+          }, t("error.workspace.reset")),
+          h("button", {
+            type: "button",
+            "data-mono-exit-host": "true",
+            onClick: this.exit,
+          }, t("error.workspace.exit"))));
+    }
+    return this.props.children;
+  }
+}
+
 /** The main-slot panel body: a layout tree whose leaves are tab strips. */
 function MonoRoot(props) {
   const sessions = service("sessions");
@@ -368,30 +447,25 @@ function MonoRoot(props) {
   // The way back to the host's own view, and the only thing that clears the
   // intent: leaving through the host (clicking a sidebar session) is answered
   // by the bounce, so without this button Mono would be a one-way door.
-  const exitToHost = () => {
-    monoIntent = false;
-    const host = service("layout");
-    if (host === undefined || typeof host.selectPanel !== "function") { log("no layout service"); return; }
-    try { host.selectPanel(null); } catch (error) { log("exit to host failed", String(error)); }
-  };
+  const exitToHost = leaveMono;
 
   return h("div", { className: "mono-root", ref: rootEl },
     h("div", { className: "mono-toolbar" },
       h("button", {
         type: "button",
         className: "mono-tool-btn",
-        title: "Split right",
-        "aria-label": "Split right",
+        title: t("toolbar.splitRight"),
+        "aria-label": t("toolbar.splitRight"),
         onClick: () => workspaceSplit(layout.active, nextPaneId()),
       }, "+"),
       h("button", {
         type: "button",
         className: "mono-tool-btn mono-tool-exit",
-        title: "回到宿主视图",
-        "aria-label": "回到宿主视图",
+        title: t("toolbar.exit"),
+        "aria-label": t("toolbar.exit"),
         "data-mono-exit": "true",
         onClick: exitToHost,
-      }, "回到宿主视图")),
+      }, t("toolbar.exit"))),
     h(PaneTree, {
       tree: painted.tree,
       ids: listState?.ids,
@@ -423,10 +497,17 @@ const MONO_PLUGIN = {
   // layout is read for the occupancy and written only on the user's behalf:
   // selectPanel("mono") is the bounce, selectPanel(null) is the exit they asked
   // for by pressing the button.
-  inject: ["slots", "layout", "shortcuts"],
+  inject: ["slots", "layout", "shortcuts", "locale"],
   apply(ctx) {
     CTX = ctx;
     ensureStyle();
+    // Dictionaries are data from locale/*.json, inlined by the build; binding
+    // is enough for live switches because the slot outlet re-renders on locale
+    // revision and the bound t re-reads the registry per call.
+    ctx.effect(() => {
+      translate = ctx.locale.bind(MONO_NS);
+      return ctx.locale.register(MONO_NS, MONO_COPY);
+    }, "mono: dictionaries");
     // Page-level, not panel-level: it has to keep receiving panel switches while
     // MonoRoot is unmounted, and a write on the way out must not be dropped.
     ctx.effect(watchPanelIntent);
@@ -445,7 +526,7 @@ const MONO_PLUGIN = {
         name: "main",
         key: PANEL_ID,
         children: { [PANE_SLOT]: { kind: "list", scope: "session-maybe" } },
-      }, MonoRoot)
+      }, (props) => h(WorkspaceBoundary, null, h(MonoRoot, props)))
     ));
 
     // T10: every mono command in one table, registered one id at a time.
@@ -469,7 +550,7 @@ const MONO_PLUGIN = {
         ...["left", "right", "up", "down"].map((dir) => ({
           id: "mono.focus." + dir,
           alias: "mono focus " + dir,
-          label: "焦点：" + dir,
+          labelKey: "shortcut.focus." + dir,
           code: "Arrow" + dir[0].toUpperCase() + dir.slice(1),
           modifiers: ["primary", "alt"],
           web: true,
@@ -479,14 +560,14 @@ const MONO_PLUGIN = {
           run: () => workspaceMoveFocus(dir),
         })),
         {
-          id: "mono.split.right", alias: "mono split right", label: "分栏：向右",
+          id: "mono.split.right", alias: "mono split right", labelKey: "shortcut.split.right",
           code: "KeyD", modifiers: ["primary"], web: false,
           // Splitting while typing is a reasonable ask; Cmd+D is not a text key.
           regions: ["page", "editable"],
           run: () => splitActive("row"),
         },
         {
-          id: "mono.split.down", alias: "mono split down", label: "分栏：向下",
+          id: "mono.split.down", alias: "mono split down", labelKey: "shortcut.split.down",
           code: "KeyD", modifiers: ["primary", "shift"], web: false,
           regions: ["page", "editable"],
           run: () => splitActive("column"),
@@ -506,7 +587,7 @@ const MONO_PLUGIN = {
         try {
           disposers.push(ctx.shortcuts.register({
             id: command.id,
-            label: () => command.label,
+            label: () => t(command.labelKey),
             aliases: [command.alias],
             defaults,
             regions: command.regions,

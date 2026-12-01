@@ -29,13 +29,23 @@ const MODULES = [
 
 const STYLE = "src/client/style.css";
 const ENTRY = "src/client/index.js";
+/** UI dictionaries. The locale JSON also carries host-read meta, which is left out. */
+const LOCALES = ["en", "zh"];
 
 const read = (path) => readFile(join(ROOT, path), "utf8");
+const copyOf = async (id) => {
+  const parsed = JSON.parse(await read("locale/" + id + ".json"));
+  return parsed?.copy ?? {};
+};
 
 const chunks = [];
 for (const path of MODULES) chunks.push(await read(path));
 chunks.push(`/** CSS text, inlined from ${STYLE}. */
 const MONO_STYLE_TEXT = ${JSON.stringify(await read(STYLE))};`);
+const copies = {};
+for (const id of LOCALES) copies[id] = await copyOf(id);
+chunks.push(`/** UI copy, inlined from locale/*.json; meta stays host-read only. */
+const MONO_COPY = ${JSON.stringify(copies)};`);
 chunks.push(await read(ENTRY));
 
 const indent = (text) =>
