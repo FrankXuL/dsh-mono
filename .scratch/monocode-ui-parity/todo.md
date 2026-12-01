@@ -737,7 +737,9 @@ CDP 坑（本单元再次踩到）：① 宿主「开始使用」弹窗每次 re
 
 ---
 
-### [ ] T11 — 空态、错误兜底、中英文案
+### [x] T11 — 空态、错误兜底、中英文案
+
+**完成** 2026-12-01（提交 `73fe6e8`，13 chunks / 154353 bytes）。
 
 **目标**：不白屏、不半英文半中文。
 
@@ -768,6 +770,28 @@ CDP 坑（本单元再次踩到）：① 宿主「开始使用」弹窗每次 re
 
 完成后：报告边界的设计、以及文案的组织方式。
 ```
+
+**独立审查 2026-12-01（T10b `cc93902` + T11 `73fe6e8`，一次性 profile + headless Chrome CDP）**
+
+T10b 三条：
+
+| # | 项 | 结果 |
+| --- | --- | --- |
+| 1 | 焦点键 `regions: ["page"]`（`src/client/index.js:559`） | 代码确认；**行为未能复验**。合成 `KeyboardEvent` 与 CDP 真实按键都出现「`defaultPrevented=true` 但 active 栏不动、命令 `run` 未执行」，且 T10 基线 `8ee5c96` 现象完全一致 → 不是 T10b 引入的回归，需要真机（真实窗口 + 物理键盘）确认 |
+| 2 | `splitActive` 面板守卫（`activePanelId !== PANEL_ID` 时 return） | 仅代码审查：Web 上分栏键 `web:false` 未注册，headless 到不了该分支 |
+| 3 | 关栏后焦点交还 active 栏首个标签 | 通过：2 栏下关掉 active 的 `pane-2`，`document.activeElement` 落在幸存栏 `[data-mono-tab]` |
+| 4 | 追加：composer 内焦点键不抢 | 通过：2 栏、焦点在 `contenteditable`，`⌥⌘→` 后 active 栏不变、焦点仍在 composer |
+
+T11 四条：
+
+- 静态门：`npm run build` → 13 chunks / 154353 bytes；`node --check client.js` 通过；`workspace.js` / `tree.js`（20 项）/ `persist` 自检全绿；工作树干净。
+- 字典与硬编码：`locale/{en,zh}.json` 各 28 键，无缺失、无空值；`src/` 无中文字面量，`client.js` 只有 1 处（内联的 zh 字典）。
+- 中英切换即时生效：设置 → 语言 中文→English，不刷新即从「向右分栏/回到宿主视图」变「Split right/Back to host view」，`html[lang]` 同步；选择器、空态、关栏按钮 aria 同期变英文；设置里的快捷键名也已翻译（Focus left / Split right）。
+- 空态与错误兜底：空栏英文 `Pick a session from +, or drop a tab here` + `Open a session`；单栏崩溃显示 `This pane crashed … Retry`，其余栏与标签仍在，Retry 后恢复；整体崩溃显示 `The workspace crashed … Back to a single pane / Back to host view`，单栏出口落到 1 栏、退出出口回宿主原生视图，两条都可用。
+
+分层备注（不是缺陷）：崩溃必须发生在 `Pane` 内部（宿主会话渲染）才被 `PaneBoundary` 接住；若崩在 `PaneTree`/标签条这一层（插件自身代码），会冒到 `WorkspaceBoundary` 整块兜底 —— 与设计一致。
+
+**待办**：焦点键需要真机复验；分栏守卫只有代码级证据。
 
 ---
 
