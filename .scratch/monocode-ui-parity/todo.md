@@ -791,7 +791,15 @@ T11 四条：
 
 分层备注（不是缺陷）：崩溃必须发生在 `Pane` 内部（宿主会话渲染）才被 `PaneBoundary` 接住；若崩在 `PaneTree`/标签条这一层（插件自身代码），会冒到 `WorkspaceBoundary` 整块兜底 —— 与设计一致。
 
-**待办**：焦点键需要真机复验；分栏守卫只有代码级证据。
+**补充审查 2026-12-07（同一对提交，一次性 profile + CDP 复验）**
+
+- 焦点键：**可用**。上一轮「`defaultPrevented=true` 但命令不跑」的原因是宿主「开始使用」弹窗（`aria-modal=true`）一直开着，shortcut 调度按 modal 把所有命令拦掉；关掉后 body 上 `⌥⌘←` 把 active 从 pane-3 移到 pane-2。composer 内同一按键 `defaultPrevented=false`、active 不变、activeElement 仍是 contenteditable。
+- 分栏守卫：Web 上 `primary+KeyD` 被 `isWebBindingAllowed` 拒绝，正常注册就会抛（所以 `web:false`）。临时把两条 split 改成 Web 允许的 `primary+alt(+shift)` 后：Mono 可见时 `⌥⌘D` 栏数 3→4；退回宿主视图后同一按键让 `__monoReviewSplitAttempts` 1→2 但栏数不变，再进 Mono 仍是 4 栏 —— 守卫分支确实拦住。
+- 关栏焦点：单栏且无标签时关掉 active 栏，`document.activeElement` 落在幸存栏的 `+`（`[data-mono-tab-add]`）。
+- 静态：locale en/zh 各 28 键、两侧同 key；`src/` 无中文字面量、无静态英文 title/aria。
+- **缺陷（中低）｜恢复单栏不持久**：崩在 MonoRoot 首渲染（store 尚未 boot）时，`resetToSinglePane` 走 `workspaceStart`（`src/client/state/workspace.js:105`，明确 no-notify），而持久化只在 `workspaceSubscribe` 回调里写（`src/client/persist/index.js:211`）。实测：4 栏布局 → 首渲染崩溃 → 点「回到单栏视图」得 1 栏，但 `localStorage['dsh-mono:workspace:v1']` 仍是 4 栏；刷新后 4 栏复活。对比：store 已 boot 时崩溃，recover 走 `workspaceUpdate`，storage 立刻变 1 栏、刷新仍 1 栏。修法建议：null 分支在 `workspaceStart` 后补一次通知/持久化（例如给 `workspaceStart` 加 notify 选项，或 reset 里显式触发一次写入），不要全局改成 notify（render 期调用会踩 React 警告）。
+
+**待办（2026-12-07）**：焦点键与分栏守卫已补验；恢复单栏持久化缺陷待修。
 
 ---
 
